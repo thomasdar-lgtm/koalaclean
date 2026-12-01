@@ -47,6 +47,8 @@ sealed interface Screen {
     data class Items(val group: Group) : Screen
     data class Folder(val path: String) : Screen
     data object Bin : Screen
+    data object Similar : Screen
+    data object Bad : Screen
 }
 
 enum class Tab(val label: String, val g: G) { Clean("Nettoyage", G.Sparkle), Folders("Dossiers", G.Folder), Apps("Applis", G.Apps) }
@@ -86,6 +88,28 @@ class AppState(val ctx: Context, val scope: CoroutineScope) {
     fun isProtected(p: String) = protectedDirs.any { p == it || p.startsWith("$it/") }
     fun touchesProtected(p: String) = isProtected(p) || protectedDirs.any { it.startsWith("$p/") }
     var progress by mutableStateOf<Progress?>(null)
+
+    var photos by mutableStateOf<PhotoResult?>(null)
+    var photoProgress by mutableStateOf<Pair<Int, Int>?>(null)
+
+    /** Analyse des photos (similaires, ratées) ; les empreintes déjà connues sont reprises du cache. */
+    fun startPhotos() {
+        val v = view ?: return
+        if (photoProgress != null) return
+        val files = Photos.candidates(v)
+        photoProgress = 0 to files.size
+        scope.launch {
+            val r = runCatching {
+                withContext(Dispatchers.IO) {
+                    Photos.analyse(files, PhotoCache(java.io.File(ctx.filesDir, "photos.cache")), { Sys.decodePhoto(it) }) { d, t ->
+                        scope.launch { if (photoProgress != null) photoProgress = d to t }
+                    }
+                }
+            }
+            photoProgress = null
+            r.onSuccess { photos = it }.onFailure { msg("Analyse des photos impossible : ${it.message ?: it.javaClass.simpleName}") }
+        }
+    }
 
     var apps by mutableStateOf<List<AppItem>?>(null)
     /** Paquets installés (pour repérer les restes d'applis désinstallées). */
@@ -144,7 +168,7 @@ class AppState(val ctx: Context, val scope: CoroutineScope) {
                 withContext(Dispatchers.IO) { Scanner.scan(Sys.root(), full) { p -> scope.launch { if (progress != null) progress = p } } }
             }
             progress = null
-            r.onSuccess { scan = it }.onFailure { msg("Analyse impossible : ${it.message ?: it.javaClass.simpleName}") }
+            r.onSuccess { scan = it; photos = null; startPhotos() }.onFailure { msg("Analyse impossible : ${it.message ?: it.javaClass.simpleName}") }
             space = runCatching { Sys.space() }.getOrNull()
         }
     }
@@ -157,6 +181,7 @@ class AppState(val ctx: Context, val scope: CoroutineScope) {
             val (done, size) = withContext(Dispatchers.IO) { if (permanent) Scanner.delete(paths) else trash.put(paths) }
             Sys.notifyDeleted(ctx, done)
             scan = scan?.without(done)
+            photos = photos?.without(done)
             trashItems = trash.items
             space = runCatching { Sys.space() }.getOrNull()
             busy = null
@@ -195,7 +220,7 @@ class AppState(val ctx: Context, val scope: CoroutineScope) {
 
     fun back(): Boolean = when (val s = screen) {
         Screen.Home -> false
-        is Screen.Items, Screen.Bin -> { screen = Screen.Home; true }
+        is Screen.Items, Screen.Bin, Screen.Similar, Screen.Bad -> { screen = Screen.Home; true }
         is Screen.Folder -> {
             val root = scan?.root
             screen = if (root == null || s.path == root) Screen.Home else Screen.Folder(s.path.substringBeforeLast('/'))
@@ -253,6 +278,8 @@ fun App(app: AppState) {
                         is Screen.Items -> GroupScreen(app, s.group)
                         is Screen.Folder -> FolderScreen(app, s.path)
                         Screen.Bin -> BinScreen(app)
+                        Screen.Similar -> SimilarScreen(app)
+                        Screen.Bad -> BadScreen(app)
                     }
                 }
             }

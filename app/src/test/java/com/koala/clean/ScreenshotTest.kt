@@ -127,6 +127,22 @@ class ScreenshotTest {
         it.scan = scan; it.setProtected(scan.root + "/Pictures", true); it.screen = Screen.Items(Group.Dupes)
     }
 
+    private fun photos(s: ScanResult): PhotoResult {
+        val imgs = s.files.filter { it.cat == Cat.Images }
+        fun pi(f: FileItem, sharp: Double, bright: Double = 120.0) = PhotoInfo(f, f.path.hashCode().toLong(), sharp, bright)
+        val cam = imgs.filter { it.path.contains("/Camera/") || it.path.contains("/Pictures/") }
+        val set1 = cam.take(3).mapIndexed { i, f -> pi(f, 300.0 - i * 80) }
+        val set2 = imgs.filter { it.path.contains("Screenshots") }.map { pi(it, 200.0) }
+        val bad = listOf(pi(cam.last(), 2.0, 8.0) to Flaw.Dark, pi(imgs.first { it.name.startsWith("IMG-") }, 9.0) to Flaw.Blurry)
+        return PhotoResult(set1 + set2, listOf(set1, set2), bad)
+    }
+
+    @Test fun similaires() = shoot("18-photos-similaires") { it.scan = scan; it.photos = photos(scan); it.screen = Screen.Similar }
+
+    @Test fun ratees() = shoot("19-photos-ratees") { it.scan = scan; it.photos = photos(scan); it.screen = Screen.Bad }
+
+    @Test fun accueilPhotos() = shoot("20-accueil-photos") { it.scan = scan; it.space = null; it.photoProgress = 1240 to 5310 }
+
     @Test fun applis() = shoot("8-applis") { it.tab = Tab.Apps }
 
     @Test fun inutilisees() = shoot("9-applis-perm") { it.hasUsage = false; it.tab = Tab.Apps }

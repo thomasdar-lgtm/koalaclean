@@ -189,6 +189,7 @@ fun HomeScreen(app: AppState) {
                 val n = v.count(g, inst)
                 if (n > 0) GroupRow(g, n, v.gain(g, inst)) { app.screen = Screen.Items(g) }
             }
+            PhotoRows(app)
             if (app.protectedDirs.isNotEmpty()) Row(Modifier.padding(horizontal = 22.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Glyph(G.Lock, Green, 16.dp)
                 Spacer(Modifier.width(8.dp))
@@ -197,7 +198,7 @@ fun HomeScreen(app: AppState) {
                     color = Muted, fontSize = 13.sp,
                 )
             }
-            if (Group.entries.all { v.count(it, inst) == 0 }) CardBox {
+            if (Group.entries.all { v.count(it, inst) == 0 } && app.photos?.let { it.similar.isEmpty() && it.bad.isEmpty() } != false && app.photoProgress == null) CardBox {
                 Text("Rien à nettoyer, le téléphone est propre", color = Soft)
             }
         }
@@ -332,6 +333,52 @@ fun ProtectedDialog(app: AppState, onClose: () -> Unit) {
                 Text(rel(app, p), color = Color.White, fontSize = 14.sp, modifier = Modifier.weight(1f))
                 IconBtn(G.Close, Muted, 36) { app.setProtected(p, false) }
             }
+        }
+    }
+}
+
+@Composable
+fun PhotoRows(app: AppState) {
+    val pp = app.photoProgress
+    val ph = app.photos
+    when {
+        pp != null -> CardBox {
+            Column {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Glyph(G.Photo, Yellow, 22.dp)
+                    Spacer(Modifier.width(10.dp))
+                    Text("Analyse des photos…", fontWeight = FontWeight.Black, fontSize = 16.sp, modifier = Modifier.weight(1f))
+                    Text("${pp.first} / ${pp.second}", color = Soft, fontSize = 14.sp)
+                }
+                Spacer(Modifier.height(10.dp))
+                LinearProgressIndicator(
+                    progress = { if (pp.second > 0) pp.first.toFloat() / pp.second else 0f },
+                    modifier = Modifier.fillMaxWidth(), color = Yellow, trackColor = Line,
+                )
+                Spacer(Modifier.height(6.dp))
+                Text("Recherche des photos similaires et ratées. Tu peux déjà nettoyer le reste.", color = Muted, fontSize = 12.sp)
+            }
+        }
+        ph != null -> {
+            if (ph.similar.isNotEmpty()) PhotoRow(G.Photo, "Photos similaires", "${plural(ph.similarCount, "photo")} en trop dans ${plural(ph.similar.size, "série")}", ph.similarGain) { app.screen = Screen.Similar }
+            if (ph.bad.isNotEmpty()) PhotoRow(G.Close, "Photos ratées", "${plural(ph.bad.size, "photo")} floues, noires ou unies", ph.bad.sumOf { it.first.item.size }) { app.screen = Screen.Bad }
+        }
+    }
+}
+
+@Composable
+fun PhotoRow(g: G, title: String, sub: String, gain: Long, onClick: () -> Unit) {
+    CardBox(onClick = onClick) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(CardHi), contentAlignment = Alignment.Center) { Glyph(g, Yellow, 24.dp) }
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                Text(title, fontWeight = FontWeight.Black, fontSize = 16.sp)
+                Text(sub, color = Muted, fontSize = 13.sp)
+            }
+            Text(fmtSize(gain), color = Yellow, fontWeight = FontWeight.Black, fontSize = 16.sp)
+            Spacer(Modifier.width(6.dp))
+            Glyph(G.Right, Muted, 18.dp)
         }
     }
 }

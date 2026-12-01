@@ -94,6 +94,24 @@ object Sys {
         }
     }
 
+    /** Empreinte d'une photo, à partir d'une version réduite (rapide, peu de mémoire). */
+    fun decodePhoto(f: FileItem): PhotoInfo? {
+        val o = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        android.graphics.BitmapFactory.decodeFile(f.path, o)
+        if (o.outWidth <= 0 || o.outHeight <= 0) return null
+        var s = 1
+        while (minOf(o.outWidth, o.outHeight) / (s * 2) >= 256) s *= 2
+        val b = android.graphics.BitmapFactory.decodeFile(f.path, android.graphics.BitmapFactory.Options().apply { inSampleSize = s }) ?: return null
+        val w = 192; val h = 192
+        val sc = Bitmap.createScaledBitmap(b, w, h, true)
+        val px = IntArray(w * h)
+        sc.getPixels(px, 0, w, 0, 0, w, h)
+        if (sc !== b) sc.recycle()
+        b.recycle()
+        val g = IntArray(w * h) { val c = px[it]; (((c shr 16) and 255) * 299 + ((c shr 8) and 255) * 587 + (c and 255) * 114) / 1000 }
+        return PhotoMath.measure(f, g, w, h)
+    }
+
     fun icon(ctx: Context, pkg: String, px: Int = 96): Bitmap? = runCatching {
         val d = ctx.packageManager.getApplicationIcon(pkg)
         val b = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888)
