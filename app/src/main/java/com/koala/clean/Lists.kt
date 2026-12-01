@@ -191,7 +191,7 @@ fun GroupScreen(app: AppState, g: Group) {
                 Group.Dupes -> sets.forEachIndexed { i, set ->
                     item(key = "h$i") {
                         Text(
-                            "${set.size} exemplaires · ${fmtSize(set[0].size)} chacun",
+                            "${set.size} exemplaires · ${fmtSize(set[0].size)} chacun" + if (!scan.full && set[0].size > Scanner.QUICK_LIMIT) " · vérif. rapide" else "",
                             Modifier.padding(start = 20.dp, top = 14.dp, bottom = 4.dp), color = Yellow, fontSize = 13.sp, fontWeight = FontWeight.Black,
                         )
                     }

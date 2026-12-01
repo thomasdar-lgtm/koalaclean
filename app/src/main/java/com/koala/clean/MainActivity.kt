@@ -99,13 +99,15 @@ class AppState(val ctx: Context, val scope: CoroutineScope) {
         }
     }
 
-    fun startScan() {
+    var askScan by mutableStateOf(false)
+
+    fun startScan(full: Boolean) {
         if (progress != null) return
         if (!hasFiles) { Sys.askFiles(ctx); return }
-        progress = Progress(0, 0, "Démarrage…")
+        progress = Progress(0, 0, if (full) "Analyse complète…" else "Analyse rapide…")
         scope.launch {
             val r = runCatching {
-                withContext(Dispatchers.IO) { Scanner.scan(Sys.root()) { p -> scope.launch { if (progress != null) progress = p } } }
+                withContext(Dispatchers.IO) { Scanner.scan(Sys.root(), full) { p -> scope.launch { if (progress != null) progress = p } } }
             }
             progress = null
             r.onSuccess { scan = it }.onFailure { msg("Analyse impossible : ${it.message ?: it.javaClass.simpleName}") }
@@ -199,6 +201,7 @@ fun App(app: AppState) {
         }
     }
     app.busy?.let { BusyOverlay(it, null) }
+    if (app.askScan) ScanChoice(app)
 }
 
 @Composable

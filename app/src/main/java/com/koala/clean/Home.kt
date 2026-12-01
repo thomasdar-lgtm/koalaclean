@@ -161,12 +161,12 @@ fun HomeScreen(app: AppState) {
                     Spacer(Modifier.height(10.dp))
                     Text("Lance une analyse pour voir ce qui prend de la place", color = Soft, textAlign = TextAlign.Center)
                     Spacer(Modifier.height(14.dp))
-                    Pill("Analyser le téléphone", primary = true, glyph = G.Search) { app.startScan() }
+                    Pill("Analyser le téléphone", primary = true, glyph = G.Search) { app.askScan = true }
                 }
             }
             scan != null -> Row(Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Analyse ${ago(scan.at).let { if (it == "aujourd'hui") "à jour" else it }} · ${plural(scan.files.size, "fichier")}", color = Muted, fontSize = 13.sp, modifier = Modifier.weight(1f))
-                Pill("Relancer", glyph = G.Update) { app.startScan() }
+                Text("Analyse ${if (scan.full) "complète" else "rapide"} ${ago(scan.at)} · ${plural(scan.files.size, "fichier")}", color = Muted, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                Pill("Relancer", glyph = G.Update) { app.askScan = true }
             }
         }
 
@@ -245,8 +245,37 @@ fun NeedScan(app: AppState, what: String) {
         Header(app, what)
         if (!app.hasFiles) PermCard("Accès aux fichiers", "Autorise l'accès à tous les fichiers pour explorer le stockage.", "Autoriser") { Sys.askFiles(app.ctx) }
         else Empty("Pas encore d'analyse", "Lance une analyse pour explorer les dossiers par taille.", Modifier.weight(1f)) {
-            if (app.progress == null) Pill("Analyser le téléphone", primary = true, glyph = G.Search) { app.startScan() }
+            if (app.progress == null) Pill("Analyser le téléphone", primary = true, glyph = G.Search) { app.askScan = true }
             else Text("Analyse en cours… ${app.progress?.files ?: 0} fichiers", color = Soft)
+        }
+    }
+}
+
+/** Choix entre analyse rapide et complète. */
+@Composable
+fun ScanChoice(app: AppState) {
+    KDialog("Quelle analyse ?", onDismiss = { app.askScan = false }, buttons = { Pill("Annuler") { app.askScan = false } }) {
+        ScanOption(G.Sparkle, "Analyse rapide", "Quelques secondes. Les doublons de plus de 64 Mo sont comparés sur des extraits (début, milieu, fin).") {
+            app.askScan = false; app.startScan(false)
+        }
+        Spacer(Modifier.height(10.dp))
+        ScanOption(G.Shield, "Analyse complète", "Plus longue s'il y a beaucoup de vidéos. Tous les doublons sont vérifiés octet par octet.") {
+            app.askScan = false; app.startScan(true)
+        }
+    }
+}
+
+@Composable
+fun ScanOption(g: G, title: String, text: String, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(CardHi).clickable(onClick = onClick).padding(14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Glyph(g, Yellow, 26.dp)
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, fontWeight = FontWeight.Black, fontSize = 16.sp)
+            Text(text, color = Soft, fontSize = 13.sp)
         }
     }
 }

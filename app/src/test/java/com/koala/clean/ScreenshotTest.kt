@@ -76,6 +76,8 @@ class ScreenshotTest {
 
     @Test fun sousDossier() = shoot("7-dcim") { it.scan = scan; it.screen = Screen.Folder(scan.root + "/DCIM") }
 
+    @Test fun choix() = shoot("10-choix-analyse") { it.scan = scan; it.askScan = true }
+
     @Test fun applis() = shoot("8-applis") { it.tab = Tab.Apps }
 
     @Test fun inutilisees() = shoot("9-applis-perm") { it.hasUsage = false; it.tab = Tab.Apps }

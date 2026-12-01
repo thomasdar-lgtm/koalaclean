@@ -59,6 +59,8 @@ class ScanResult(
     /** Doublons : chaque liste contient au moins 2 fichiers identiques, le plus ancien en premier. */
     val dupes: List<List<FileItem>>,
     val at: Long = System.currentTimeMillis(),
+    /** Analyse complète : doublons vérifiés octet par octet, même les gros fichiers. */
+    val full: Boolean = false,
 ) {
     val total: Long get() = dirSize[root] ?: 0L
     val byCat: Map<Cat, Long> by lazy { files.groupBy { it.cat }.mapValues { e -> e.value.sumOf { it.size } } }
@@ -113,6 +115,7 @@ class ScanResult(
             emptyDirs = emptyDirs.filter { !under(it) },
             dupes = dupes.map { d -> d.filter { it.path !in goneSet } }.filter { it.size > 1 },
             at = at,
+            full = full,
         )
     }
 
@@ -144,7 +147,7 @@ object Scanner {
     /** Dossiers qu'on ne parcourt pas : inaccessibles ou réservés aux applis. */
     private val SKIP = setOf("Android/data", "Android/obb")
 
-    fun scan(root: File, onProgress: (Progress) -> Unit = {}): ScanResult {
+    fun scan(root: File, full: Boolean = false, onProgress: (Progress) -> Unit = {}): ScanResult {
         val rootPath = root.absolutePath.trimEnd('/')
         val files = ArrayList<FileItem>(20000)
         val dirSize = HashMap<String, Long>()
@@ -184,15 +187,18 @@ object Scanner {
         }
         walk(root, rootPath)
         onProgress(Progress(files.size, bytes, "Recherche des doublons…"))
-        val dupes = findDupes(files) { done, total -> onProgress(Progress(files.size, bytes, "Doublons : $done / $total")) }
+        val dupes = findDupes(files, quickLimit = if (full) Long.MAX_VALUE else QUICK_LIMIT) { done, total -> onProgress(Progress(files.size, bytes, "Doublons : $done / $total")) }
         // Un dossier qui ne contient que des dossiers vides est lui-même vide : on ne garde que le plus haut
         val emptySet = empty.toSet()
         val topEmpty = empty.filter { e -> emptySet.none { o -> o != e && e.startsWith("$o/") } }
-        return ScanResult(rootPath, files, dirSize, children, topEmpty.sorted(), dupes)
+        return ScanResult(rootPath, files, dirSize, children, topEmpty.sorted(), dupes, full = full)
     }
 
-    /** Doublons : même taille, puis même empreinte (début + fin + taille), puis empreinte complète pour les fichiers moyens. */
-    fun findDupes(files: List<FileItem>, minSize: Long = 10 * 1024, onProgress: (Int, Int) -> Unit = { _, _ -> }): List<List<FileItem>> {
+    /** Doublons : même taille, puis même empreinte partielle, puis empreinte complète (jusqu'à `quickLimit`). */
+    /** Au-delà, l'analyse rapide compare seulement début, milieu, fin et taille. */
+    const val QUICK_LIMIT = 64L * 1024 * 1024
+
+    fun findDupes(files: List<FileItem>, minSize: Long = 10 * 1024, quickLimit: Long = QUICK_LIMIT, onProgress: (Int, Int) -> Unit = { _, _ -> }): List<List<FileItem>> {
         val bySize = files.filter { it.size >= minSize && !ScanResult.isJunk(it.path) }.groupBy { it.size }.values.filter { it.size > 1 }
         val total = bySize.sumOf { it.size }
         var done = 0
@@ -202,7 +208,7 @@ object Scanner {
             onProgress(done, total)
             for ((h, g) in byQuick) {
                 if (h == null || g.size < 2) continue
-                val confirmed = if (g[0].size <= 64L * 1024 * 1024) g.groupBy { runCatching { fullHash(File(it.path)) }.getOrNull() }.filterKeys { it != null }.values
+                val confirmed = if (g[0].size <= quickLimit) g.groupBy { runCatching { fullHash(File(it.path)) }.getOrNull() }.filterKeys { it != null }.values
                 else listOf(g)
                 confirmed.filter { it.size > 1 }.forEach { d -> out += d.sortedWith(compareBy({ it.modified }, { it.path.length })) }
             }

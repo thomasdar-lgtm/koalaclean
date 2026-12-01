@@ -67,4 +67,16 @@ class ScannerTest {
         assertEquals(Cat.Apk, catOf("b.xapk"))
         assertEquals(Cat.Other, catOf("noext"))
     }
+
+    @Test fun quickVsFull() {
+        val root = Files.createTempDirectory("kq").toFile()
+        Demo.file(root, "a.mp4", 70 * Demo.MB, 1, "same")
+        Demo.file(root, "b.mp4", 70 * Demo.MB, 2, "same")
+        // Différence cachée hors des extraits lus par l'analyse rapide
+        java.io.RandomAccessFile(File(root, "b.mp4"), "rw").use { it.seek(10 * Demo.MB); it.write(42) }
+        assertEquals(1, Scanner.scan(root).dupes.size)
+        val full = Scanner.scan(root, full = true)
+        assertTrue(full.full)
+        assertEquals(0, full.dupes.size)
+    }
 }
