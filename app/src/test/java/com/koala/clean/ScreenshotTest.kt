@@ -39,7 +39,7 @@ class ScreenshotTest {
     private fun shoot(name: String, setup: (AppState) -> Unit) {
         MainActivity.shared = null
         val sc: ActivityScenario<MainActivity> = ActivityScenario.launch(MainActivity::class.java)
-        sc.onActivity { a ->
+        fun apply() = sc.onActivity { a ->
             val app = a.app
             app.frozen = true
             app.hasFiles = true; app.hasUsage = true
@@ -47,7 +47,11 @@ class ScreenshotTest {
             app.apps = demoApps()
             setup(app)
         }
-        repeat(15) { shadowOf(Looper.getMainLooper()).idle(); Thread.sleep(150) }
+        apply()
+        repeat(10) { shadowOf(Looper.getMainLooper()).idle(); Thread.sleep(150) }
+        // On réapplique : Robolectric peut recréer l'écran pendant l'attente
+        apply()
+        repeat(10) { shadowOf(Looper.getMainLooper()).idle(); Thread.sleep(150) }
         sc.onActivity { a ->
             val v = a.window.decorView
             val bmp = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888)
