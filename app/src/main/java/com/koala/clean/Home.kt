@@ -189,12 +189,16 @@ fun HomeScreen(app: AppState) {
                 val n = v.count(g, inst)
                 if (n > 0) GroupRow(g, n, v.gain(g, inst)) { app.screen = Screen.Items(g) }
             }
-            if (app.protectedDirs.isNotEmpty()) Text(
-                "🔒 ${plural(app.protectedDirs.size, "dossier protégé", "dossiers protégés")} exclu${if (app.protectedDirs.size > 1) "s" else ""} du nettoyage",
-                Modifier.padding(horizontal = 22.dp, vertical = 6.dp), color = Muted, fontSize = 13.sp,
-            )
+            if (app.protectedDirs.isNotEmpty()) Row(Modifier.padding(horizontal = 22.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Glyph(G.Lock, Green, 16.dp)
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    "${plural(app.protectedDirs.size, "dossier protégé", "dossiers protégés")} exclu${if (app.protectedDirs.size > 1) "s" else ""} du nettoyage",
+                    color = Muted, fontSize = 13.sp,
+                )
+            }
             if (Group.entries.all { v.count(it, inst) == 0 }) CardBox {
-                Text("Rien à nettoyer, le téléphone est propre ✨", color = Soft)
+                Text("Rien à nettoyer, le téléphone est propre", color = Soft)
             }
         }
     }

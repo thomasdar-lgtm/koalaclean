@@ -250,7 +250,7 @@ fun FileRow(app: AppState, f: FileItem, selected: Boolean, keep: Boolean = false
         Column(Modifier.weight(1f)) {
             Text(f.name, fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
-                (if (app.isProtected(f.path)) "🔒 Protégé · " else if (keep) "Gardé · " else "") + "${rel(app, f.parent)} · ${ago(f.modified)}",
+                (if (app.isProtected(f.path)) "Protégé · " else if (keep) "Gardé · " else "") + "${rel(app, f.parent)} · ${ago(f.modified)}",
                 color = if (keep) Green else Muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
         }
@@ -370,7 +370,7 @@ fun FolderView(app: AppState, path: String, isRoot: Boolean) {
             Spacer(Modifier.height(8.dp))
             Text(
                 (if (isDir) "Le dossier et tout son contenu (${fmtSize(e.size)}) seront supprimés. " else "") + deleteText(permanent, e.size) +
-                    (if (important) "\n\n⚠️ C'est un dossier principal du téléphone : vérifie bien qu'il ne contient rien d'important." else ""),
+                    (if (important) "\n\nAttention : c'est un dossier principal du téléphone : vérifie bien qu'il ne contient rien d'important." else ""),
                 color = Soft, fontSize = 15.sp,
             )
             Spacer(Modifier.height(12.dp))
