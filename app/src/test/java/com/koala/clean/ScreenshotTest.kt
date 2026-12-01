@@ -48,14 +48,22 @@ class ScreenshotTest {
             setup(app)
         }
         apply()
-        repeat(10) { shadowOf(Looper.getMainLooper()).idle(); Thread.sleep(150) }
-        // On réapplique : Robolectric peut recréer l'écran pendant l'attente
-        apply()
-        repeat(10) { shadowOf(Looper.getMainLooper()).idle(); Thread.sleep(150) }
+        // Robolectric ne déclenche pas toujours le rafraîchissement de Compose : on le force
+        repeat(20) {
+            androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
+            shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(100))
+            Thread.sleep(50)
+        }
         sc.onActivity { a ->
             val v = a.window.decorView
             val bmp = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888)
-            v.draw(Canvas(bmp))
+            val c = Canvas(bmp)
+            v.draw(c)
+            // Fenêtre de dialogue éventuelle, dessinée par-dessus et centrée
+            org.robolectric.shadows.ShadowDialog.getLatestDialog()?.takeIf { it.isShowing }?.window?.decorView?.let { d ->
+                c.drawColor(0x99000000.toInt())
+                c.save(); c.translate((v.width - d.width) / 2f, (v.height - d.height) / 2f); d.draw(c); c.restore()
+            }
             val dir = File("build/shots").apply { mkdirs() }
             File(dir, "$name.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
         }
