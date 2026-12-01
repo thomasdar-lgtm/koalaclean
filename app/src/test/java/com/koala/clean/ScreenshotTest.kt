@@ -37,6 +37,7 @@ class ScreenshotTest {
     }
 
     private fun shoot(name: String, setup: (AppState) -> Unit) {
+        MainActivity.shared = null
         val sc: ActivityScenario<MainActivity> = ActivityScenario.launch(MainActivity::class.java)
         sc.onActivity { a ->
             val app = a.app

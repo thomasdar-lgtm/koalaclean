@@ -36,9 +36,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -145,7 +145,12 @@ class AppState(val ctx: Context, val scope: CoroutineScope) {
 }
 
 class MainActivity : ComponentActivity() {
-    val app by lazy { AppState(applicationContext, lifecycleScope) }
+    /** L'état vit au niveau de l'appli : il survit si Android recrée l'écran (analyse conservée). */
+    val app: AppState get() = shared ?: AppState(applicationContext, CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)).also { shared = it }
+
+    companion object {
+        var shared: AppState? = null
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
