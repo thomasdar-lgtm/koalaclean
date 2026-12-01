@@ -192,6 +192,7 @@ fun HomeScreen(app: AppState) {
                 if (n > 0) GroupRow(g, n, v.gain(g, inst)) { app.screen = Screen.Items(g) }
             }
             PhotoRows(app)
+            VideoRow(app, v)
             if (app.protectedDirs.isNotEmpty()) Row(Modifier.padding(horizontal = 22.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Glyph(G.Lock, Green, 16.dp)
                 Spacer(Modifier.width(8.dp))
@@ -378,7 +379,7 @@ fun PhotoRow(g: G, title: String, sub: String, gain: Long, onClick: () -> Unit) 
                 Text(title, fontWeight = FontWeight.Black, fontSize = 16.sp)
                 Text(sub, color = Muted, fontSize = 13.sp)
             }
-            Text(fmtSize(gain), color = Yellow, fontWeight = FontWeight.Black, fontSize = 16.sp)
+            if (gain > 0) Text(fmtSize(gain), color = Yellow, fontWeight = FontWeight.Black, fontSize = 16.sp)
             Spacer(Modifier.width(6.dp))
             Glyph(G.Right, Muted, 18.dp)
         }
@@ -424,4 +425,18 @@ fun HistoryCard(app: AppState) {
             }
         }
     }
+}
+
+@Composable
+fun VideoRow(app: AppState, v: ScanResult) {
+    val files = remember(v) { VideoMath.candidates(v) }
+    if (files.isEmpty()) return
+    val infos = app.videos
+    val worth = infos?.filter { VideoMath.worth(it, false) }
+    if (worth != null && worth.isEmpty()) return
+    PhotoRow(
+        G.Video, "Vidéos à compresser",
+        if (worth == null) "${plural(files.size, "vidéo")} de plus de 50 Mo à examiner" else "${plural(worth.size, "vidéo")} · même qualité, moins de place",
+        worth?.sumOf { VideoMath.gain(it, false) } ?: 0L,
+    ) { app.screen = Screen.Videos }
 }

@@ -152,6 +152,17 @@ class ScreenshotTest {
 
     @Test fun oublies() = shoot("22-fichiers-oublies") { it.scan = scan; it.screen = Screen.Items(Group.Old) }
 
+    @Test fun videos() = shoot("23-videos") {
+        it.scan = scan
+        it.videos = VideoMath.candidates(scan).map { f ->
+            val k4 = f.size > 1000 * Demo.MB
+            VideoInfo(f, if (k4) 125_000 else 64_000, if (k4) 3840 else 1920, if (k4) 2160 else 1080, f.size * 8000 / 64_000)
+        }
+        it.screen = Screen.Videos
+    }
+
+    @Test fun compression() = shoot("24-compression") { it.scan = scan; it.compressing = CompressState(2, 3, "VID_20260714_183011.mp4", 47) }
+
     @Test fun applis() = shoot("8-applis") { it.tab = Tab.Apps }
 
     @Test fun inutilisees() = shoot("9-applis-perm") { it.hasUsage = false; it.tab = Tab.Apps }

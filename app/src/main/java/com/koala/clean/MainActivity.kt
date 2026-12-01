@@ -49,6 +49,7 @@ sealed interface Screen {
     data object Bin : Screen
     data object Similar : Screen
     data object Bad : Screen
+    data object Videos : Screen
 }
 
 enum class Tab(val label: String, val g: G) { Clean("Nettoyage", G.Sparkle), Folders("Dossiers", G.Folder), Apps("Applis", G.Apps) }
@@ -97,6 +98,61 @@ class AppState(val ctx: Context, val scope: CoroutineScope) {
     fun isProtected(p: String) = protectedDirs.any { p == it || p.startsWith("$it/") }
     fun touchesProtected(p: String) = isProtected(p) || protectedDirs.any { it.startsWith("$p/") }
     var progress by mutableStateOf<Progress?>(null)
+
+    var videos by mutableStateOf<List<VideoInfo>?>(null)
+    var probing by mutableStateOf(false)
+    var compressing by mutableStateOf<CompressState?>(null)
+    private var compressJob: kotlinx.coroutines.Job? = null
+
+    /** Lecture des caractéristiques des grosses vidéos (durée, définition, débit). */
+    fun probeVideos() {
+        val v = view ?: return
+        if (probing) return
+        probing = true
+        scope.launch {
+            val files = VideoMath.candidates(v)
+            videos = withContext(Dispatchers.IO) { files.mapNotNull { Compressor.probe(it) } }
+            probing = false
+        }
+    }
+
+    /** Compression des vidéos choisies, une par une. */
+    fun compress(list: List<VideoInfo>, to1080: Boolean, dropOriginals: Boolean) {
+        if (list.isEmpty() || compressing != null) return
+        compressJob = scope.launch {
+            var gained = 0L; var ok = 0; var refused = 0; var failed = 0
+            val done = HashSet<String>()
+            for ((i, v) in list.withIndex()) {
+                compressing = CompressState(i + 1, list.size, v.item.name, 0)
+                val r = runCatching {
+                    val out = Compressor.encode(ctx, v, to1080) { p -> compressing = compressing?.copy(percent = p) }
+                    withContext(Dispatchers.IO) { Compressor.replace(trash, v, out) }
+                }
+                if (r.exceptionOrNull() is kotlinx.coroutines.CancellationException) break
+                when (val g = r.getOrNull()) {
+                    null -> if (r.isSuccess) refused++ else failed++
+                    else -> { gained += g; ok++; done += v.item.path }
+                }
+            }
+            if (dropOriginals && done.isNotEmpty()) withContext(Dispatchers.IO) { trash.purge(trash.items.filter { it.orig in done }.map { it.id }) }
+            trashItems = trash.items
+            videos = videos?.filter { it.item.path !in done }
+            scan = scan?.without(done)
+            space = runCatching { Sys.space() }.getOrNull()
+            Sys.notifyDeleted(ctx, done)
+            compressing = null
+            msg(
+                buildString {
+                    append(if (ok > 0) "${plural(ok, "vidéo compressée", "vidéos compressées")} · ${fmtSize(gained)} gagnés" else "Aucune vidéo compressée")
+                    if (ok > 0 && !dropOriginals) append(" (originaux dans la corbeille)")
+                    if (refused > 0) append(" · ${plural(refused, "résultat refusé", "résultats refusés")}, original gardé")
+                    if (failed > 0) append(" · ${plural(failed, "échec")}")
+                }
+            )
+        }
+    }
+
+    fun cancelCompress() { compressJob?.cancel(); compressing = null; msg("Compression arrêtée : la vidéo en cours n'a pas été modifiée") }
 
     var photos by mutableStateOf<PhotoResult?>(null)
     var photoProgress by mutableStateOf<Pair<Int, Int>?>(null)
@@ -178,7 +234,7 @@ class AppState(val ctx: Context, val scope: CoroutineScope) {
                 withContext(Dispatchers.IO) { Scanner.scan(Sys.root(), full) { p -> scope.launch { if (progress != null) progress = p } } }
             }
             progress = null
-            r.onSuccess { scan = it; photos = null; startPhotos() }.onFailure { msg("Analyse impossible : ${it.message ?: it.javaClass.simpleName}") }
+            r.onSuccess { scan = it; photos = null; videos = null; startPhotos() }.onFailure { msg("Analyse impossible : ${it.message ?: it.javaClass.simpleName}") }
             space = runCatching { Sys.space() }.getOrNull()
         }
     }
@@ -230,7 +286,7 @@ class AppState(val ctx: Context, val scope: CoroutineScope) {
 
     fun back(): Boolean = when (val s = screen) {
         Screen.Home -> false
-        is Screen.Items, Screen.Bin, Screen.Similar, Screen.Bad -> { screen = Screen.Home; true }
+        is Screen.Items, Screen.Bin, Screen.Similar, Screen.Bad, Screen.Videos -> { screen = Screen.Home; true }
         is Screen.Folder -> {
             val root = scan?.root
             screen = if (root == null || s.path == root) Screen.Home else Screen.Folder(s.path.substringBeforeLast('/'))
@@ -238,6 +294,8 @@ class AppState(val ctx: Context, val scope: CoroutineScope) {
         }
     }
 }
+
+data class CompressState(val index: Int, val total: Int, val name: String, val percent: Int)
 
 class MainActivity : ComponentActivity() {
     /** L'état vit au niveau de l'appli : il survit si Android recrée l'écran (analyse conservée). */
@@ -290,6 +348,7 @@ fun App(app: AppState) {
                         Screen.Bin -> BinScreen(app)
                         Screen.Similar -> SimilarScreen(app)
                         Screen.Bad -> BadScreen(app)
+                        Screen.Videos -> VideoScreen(app)
                     }
                 }
             }
@@ -298,6 +357,7 @@ fun App(app: AppState) {
     }
     app.busy?.let { BusyOverlay(it, null) }
     if (app.askScan) ScanChoice(app)
+    app.compressing?.let { CompressOverlay(app, it) }
 }
 
 @Composable
