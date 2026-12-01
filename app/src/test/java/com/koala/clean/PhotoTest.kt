@@ -51,14 +51,14 @@ class PhotoTest {
     @Test fun cacheAndPipeline() {
         val dir = Files.createTempDirectory("kp").toFile()
         val files = (1..5).map { FileItem("/s/DCIM/Camera/p$it.jpg", 1000L + it, 1_700_000_000_000L + it * 1000) }
-        var decoded = 0
-        val dec: (FileItem) -> PhotoInfo? = { f -> decoded++; PhotoMath.measure(f, img(shift = f.size.toInt() % 3), w, h) }
+        val decoded = java.util.concurrent.atomic.AtomicInteger()
+        val dec: (FileItem) -> PhotoInfo? = { f -> decoded.incrementAndGet(); PhotoMath.measure(f, img(shift = f.size.toInt() % 3), w, h) }
         val r1 = Photos.analyse(files, PhotoCache(File(dir, "c")), dec, threads = 2)
         assertEquals(5, r1.photos.size)
-        assertEquals(5, decoded)
+        assertEquals(5, decoded.get())
         // Deuxième passage : tout vient du cache
         val r2 = Photos.analyse(files, PhotoCache(File(dir, "c")), dec, threads = 2)
-        assertEquals(5, decoded)
+        assertEquals(5, decoded.get())
         assertEquals(r1.photos.map { it.hash }.sorted(), r2.photos.map { it.hash }.sorted())
         assertEquals(1, r2.similar.size)
         val gone = r2.without(setOf("/s/DCIM/Camera/p1.jpg", "/s/DCIM/Camera/p2.jpg", "/s/DCIM/Camera/p3.jpg", "/s/DCIM/Camera/p4.jpg"))
