@@ -162,7 +162,7 @@ fun DeleteBar(app: AppState, paths: Set<String>, bytes: Long, what: String, onDo
 
 @Composable
 fun GroupScreen(app: AppState, g: Group) {
-    val scan = app.scan ?: return
+    val scan = app.view ?: return
     val inst = app.installed
     val items = remember(scan, g) { scan.items(g) }
     val dirs = remember(scan, g, inst) { scan.dirs(g, inst) }
@@ -184,6 +184,7 @@ fun GroupScreen(app: AppState, g: Group) {
 
     fun toggle(p: String) {
         if (p in current) { sel = current - p; return }
+        if (app.isProtected(p)) { app.msg("Ce fichier est dans un dossier protégé"); return }
         if (g == Group.Dupes) {
             val set = sets.firstOrNull { d -> d.any { it.path == p } }
             if (set != null && set.all { it.path == p || it.path in current }) { app.msg("Garde au moins un exemplaire"); return }
@@ -249,7 +250,7 @@ fun FileRow(app: AppState, f: FileItem, selected: Boolean, keep: Boolean = false
         Column(Modifier.weight(1f)) {
             Text(f.name, fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
-                (if (keep) "Gardé · " else "") + "${rel(app, f.parent)} · ${ago(f.modified)}",
+                (if (app.isProtected(f.path)) "🔒 Protégé · " else if (keep) "Gardé · " else "") + "${rel(app, f.parent)} · ${ago(f.modified)}",
                 color = if (keep) Green else Muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
         }
@@ -313,7 +314,9 @@ fun FolderView(app: AppState, path: String, isRoot: Boolean) {
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     when (e) {
-                        is Entry.Dir -> Box(Modifier.size(48.dp).clip(RoundedCornerShape(12.dp)).background(CardHi), contentAlignment = Alignment.Center) { Glyph(G.Folder, Yellow, 26.dp) }
+                        is Entry.Dir -> Box(Modifier.size(48.dp).clip(RoundedCornerShape(12.dp)).background(CardHi), contentAlignment = Alignment.Center) {
+                            if (app.isProtected(e.path)) Glyph(G.Lock, Green, 24.dp) else Glyph(G.Folder, Yellow, 26.dp)
+                        }
                         is Entry.Doc -> Thumb(e.f)
                     }
                     Spacer(Modifier.width(12.dp))
@@ -341,7 +344,14 @@ fun FolderView(app: AppState, path: String, isRoot: Boolean) {
             listOfNotNull(
                 if (isDir) SheetItem(G.Folder, "Ouvrir le dossier") { app.screen = Screen.Folder(e.path) }
                 else SheetItem(G.Open, "Ouvrir le fichier") { open(app, e.path) },
-                SheetItem(G.Trash, if (isDir) "Supprimer le dossier" else "Supprimer le fichier", danger = true) { confirm = e },
+                when {
+                    !isDir -> null
+                    e.path in app.protectedDirs -> SheetItem(G.Lock, "Ne plus protéger") { app.setProtected(e.path, false) }
+                    app.isProtected(e.path) -> null
+                    else -> SheetItem(G.Lock, "Protéger ce dossier") { app.setProtected(e.path, true) }
+                },
+                if (app.touchesProtected(e.path)) null
+                else SheetItem(G.Trash, if (isDir) "Supprimer le dossier" else "Supprimer le fichier", danger = true) { confirm = e },
             ),
         ) { menu = null }
     }

@@ -63,7 +63,25 @@ class ScanResult(
     val at: Long = System.currentTimeMillis(),
     /** Analyse complète : doublons vérifiés octet par octet, même les gros fichiers. */
     val full: Boolean = false,
+    /** Dossiers protégés : jamais proposés au nettoyage. */
+    val prot: Set<String> = emptySet(),
 ) {
+    fun isProtected(p: String) = prot.any { p == it || p.startsWith("$it/") }
+
+    /** Vrai si supprimer ce chemin toucherait un dossier protégé (lui-même, dedans, ou l'un de ses parents). */
+    fun touchesProtected(p: String) = isProtected(p) || prot.any { it.startsWith("$p/") }
+
+    /** Vue de nettoyage : sans les fichiers des dossiers protégés (un exemplaire protégé d'un doublon reste comme « gardé »). */
+    fun protect(dirs: Set<String>): ScanResult {
+        if (dirs.isEmpty() && prot.isEmpty()) return this
+        val v = ScanResult(root, files, dirSize, children, emptyDirs, dupes, at, full, dirs)
+        return ScanResult(
+            root, files.filter { !v.isProtected(it.path) }, dirSize, children, emptyDirs.filter { !v.touchesProtected(it) },
+            dupes.map { d -> val (p, u) = d.partition { v.isProtected(it.path) }; p.take(1) + u }.filter { it.size > 1 },
+            at, full, dirs,
+        )
+    }
+
     val total: Long get() = dirSize[root] ?: 0L
     val byCat: Map<Cat, Long> by lazy { files.groupBy { it.cat }.mapValues { e -> e.value.sumOf { it.size } } }
 
@@ -94,7 +112,7 @@ class ScanResult(
         if (installed.isEmpty()) return emptyList()
         val media = children["$root/Android/media"].orEmpty()
         val top = children[root].orEmpty().filter { PKG.matches(it.substringAfterLast('/')) }
-        return (media + top).filter { it.substringAfterLast('/') !in installed }.sortedByDescending { dirSize[it] ?: 0L }
+        return (media + top).filter { it.substringAfterLast('/') !in installed && !touchesProtected(it) }.sortedByDescending { dirSize[it] ?: 0L }
     }
 
     /** Taille récupérable d'un groupe (pour les doublons : tout sauf un exemplaire). */
@@ -137,6 +155,7 @@ class ScanResult(
             dupes = dupes.map { d -> d.filter { it.path !in goneSet } }.filter { it.size > 1 },
             at = at,
             full = full,
+            prot = prot,
         )
     }
 

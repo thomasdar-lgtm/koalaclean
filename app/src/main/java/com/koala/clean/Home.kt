@@ -44,6 +44,8 @@ import kotlinx.coroutines.launch
 fun Header(app: AppState, title: String? = null) {
     val scope = rememberCoroutineScope()
     var menu by remember { mutableStateOf(false) }
+    var prot by remember { mutableStateOf(false) }
+    if (prot) ProtectedDialog(app) { prot = false }
     Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 10.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         if (title == null) Logo(24) else Text(title, fontWeight = FontWeight.Black, fontSize = 24.sp)
         Spacer(Modifier.weight(1f))
@@ -59,6 +61,7 @@ fun Header(app: AppState, title: String? = null) {
                     r.onFailure { app.msg("Pas de connexion pour vérifier les mises à jour") }
                 }
             },
+            SheetItem(G.Lock, "Dossiers protégés (${app.protectedDirs.size})") { prot = true },
             SheetItem(G.Shield, "Autorisations") {
                 if (!app.hasFiles) Sys.askFiles(app.ctx) else if (!app.hasUsage) Sys.askUsage(app.ctx)
                 else app.msg("Toutes les autorisations sont accordées")
@@ -181,11 +184,16 @@ fun HomeScreen(app: AppState) {
 
             Section("À nettoyer")
             val inst = app.installed
+            val v = app.view ?: scan
             Group.entries.forEach { g ->
-                val n = scan.count(g, inst)
-                if (n > 0) GroupRow(g, n, scan.gain(g, inst)) { app.screen = Screen.Items(g) }
+                val n = v.count(g, inst)
+                if (n > 0) GroupRow(g, n, v.gain(g, inst)) { app.screen = Screen.Items(g) }
             }
-            if (Group.entries.all { scan.count(it, inst) == 0 }) CardBox {
+            if (app.protectedDirs.isNotEmpty()) Text(
+                "🔒 ${plural(app.protectedDirs.size, "dossier protégé", "dossiers protégés")} exclu${if (app.protectedDirs.size > 1) "s" else ""} du nettoyage",
+                Modifier.padding(horizontal = 22.dp, vertical = 6.dp), color = Muted, fontSize = 13.sp,
+            )
+            if (Group.entries.all { v.count(it, inst) == 0 }) CardBox {
                 Text("Rien à nettoyer, le téléphone est propre ✨", color = Soft)
             }
         }
@@ -302,6 +310,24 @@ fun BinRow(app: AppState) {
             Text(fmtSize(items.sumOf { it.size }), color = Orange, fontWeight = FontWeight.Black, fontSize = 16.sp)
             Spacer(Modifier.width(6.dp))
             Glyph(G.Right, Muted, 18.dp)
+        }
+    }
+}
+
+@Composable
+fun ProtectedDialog(app: AppState, onClose: () -> Unit) {
+    KDialog("Dossiers protégés", onDismiss = onClose, buttons = { Pill("Fermer", primary = true, onClick = onClose) }) {
+        if (app.protectedDirs.isEmpty()) Text(
+            "Aucun pour l'instant. Dans l'onglet Dossiers, appuie sur ⋮ à côté d'un dossier puis « Protéger » : son contenu ne sera plus jamais proposé au nettoyage.",
+            color = Soft, fontSize = 15.sp,
+        )
+        app.protectedDirs.sorted().forEach { p ->
+            Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Glyph(G.Lock, Yellow, 20.dp)
+                Spacer(Modifier.width(10.dp))
+                Text(rel(app, p), color = Color.White, fontSize = 14.sp, modifier = Modifier.weight(1f))
+                IconBtn(G.Close, Muted, 36) { app.setProtected(p, false) }
+            }
         }
     }
 }

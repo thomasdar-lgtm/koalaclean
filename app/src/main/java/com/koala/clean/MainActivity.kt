@@ -61,6 +61,30 @@ class AppState(val ctx: Context, val scope: CoroutineScope) {
     var space by mutableStateOf<Space?>(null)
 
     var scan by mutableStateOf<ScanResult?>(null)
+
+    private val prefs = ctx.getSharedPreferences("koalaclean", Context.MODE_PRIVATE)
+    var protectedDirs by mutableStateOf(prefs.getStringSet("protected", emptySet())!!.toSet())
+        private set
+
+    fun setProtected(path: String, on: Boolean) {
+        protectedDirs = if (on) protectedDirs + path else protectedDirs - path
+        prefs.edit().putStringSet("protected", protectedDirs).apply()
+        msg(if (on) "Dossier protégé : il ne sera plus proposé au nettoyage" else "Ce dossier n'est plus protégé")
+    }
+
+    private var viewKey: Pair<ScanResult?, Set<String>>? = null
+    private var viewCache: ScanResult? = null
+
+    /** Résultat d'analyse sans les dossiers protégés, pour les suggestions de nettoyage. */
+    val view: ScanResult?
+        get() {
+            val k = scan to protectedDirs
+            if (k != viewKey) { viewKey = k; viewCache = scan?.protect(protectedDirs) }
+            return viewCache
+        }
+
+    fun isProtected(p: String) = protectedDirs.any { p == it || p.startsWith("$it/") }
+    fun touchesProtected(p: String) = isProtected(p) || protectedDirs.any { it.startsWith("$p/") }
     var progress by mutableStateOf<Progress?>(null)
 
     var apps by mutableStateOf<List<AppItem>?>(null)

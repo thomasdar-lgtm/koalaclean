@@ -37,18 +37,17 @@ class ScreenshotTest {
     }
 
     private fun shoot(name: String, setup: (AppState) -> Unit) {
-        MainActivity.shared = null
+        // L'état est préparé avant d'ouvrir l'écran : la toute première image affiche déjà la démo
+        val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
+        ctx.getSharedPreferences("koalaclean", 0).edit().clear().commit()
+        val app = AppState(ctx, kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main))
+        app.frozen = true
+        app.hasFiles = true; app.hasUsage = true
+        app.space = Space(256L * 1024 * Demo.MB, 41L * 1024 * Demo.MB)
+        app.apps = demoApps()
+        setup(app)
+        MainActivity.shared = app
         val sc: ActivityScenario<MainActivity> = ActivityScenario.launch(MainActivity::class.java)
-        fun apply() = sc.onActivity { a ->
-            val app = a.app
-            app.frozen = true
-            app.hasFiles = true; app.hasUsage = true
-            app.space = Space(256L * 1024 * Demo.MB, 41L * 1024 * Demo.MB)
-            app.apps = demoApps()
-            setup(app)
-        }
-        apply()
-        // Robolectric ne déclenche pas toujours le rafraîchissement de Compose : on le force
         repeat(20) {
             androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
             shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(100))
@@ -104,6 +103,15 @@ class ScreenshotTest {
     @Test fun corbeillesCachees() = shoot("14-corbeilles-cachees") { it.scan = scan; it.screen = Screen.Items(Group.Trashes) }
 
     @Test fun accueilBas() = shoot("15-accueil-groupes") { it.scan = scan; it.space = null }
+
+    @Test fun protege() = shoot("16-dossiers-proteges") {
+        it.scan = scan; it.tab = Tab.Folders
+        it.setProtected(scan.root + "/Pictures", true); it.setProtected(scan.root + "/DCIM", true)
+    }
+
+    @Test fun doublonsProteges() = shoot("17-doublons-proteges") {
+        it.scan = scan; it.setProtected(scan.root + "/Pictures", true); it.screen = Screen.Items(Group.Dupes)
+    }
 
     @Test fun applis() = shoot("8-applis") { it.tab = Tab.Apps }
 

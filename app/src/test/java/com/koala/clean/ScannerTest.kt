@@ -85,4 +85,19 @@ class ScannerTest {
         assertTrue(full.full)
         assertEquals(0, full.dupes.size)
     }
+
+    @Test fun protectedDirs() {
+        val s = scan()
+        val pics = s.root + "/Pictures"
+        val v = s.protect(setOf(pics, s.root + "/Movies"))
+        // Le doublon protégé passe en tête (gardé), les autres copies restent proposées
+        val jpg = v.dupes.first { it[0].name.endsWith(".jpg") }
+        assertEquals(s.root + "/Pictures/Lot-dracaufeu.jpg", jpg[0].path)
+        assertEquals(2, jpg.size)
+        assertTrue(v.items(Group.Trashes).none { it.path.startsWith(pics) })
+        assertEquals(listOf(s.root + "/Old"), v.emptyDirs)
+        assertTrue(v.touchesProtected(s.root))
+        assertFalse(v.touchesProtected(s.root + "/Download"))
+        assertTrue(v.isProtected("$pics/x.jpg"))
+    }
 }
