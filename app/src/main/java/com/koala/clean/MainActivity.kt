@@ -50,6 +50,8 @@ sealed interface Screen {
     data object Similar : Screen
     data object Bad : Screen
     data object Videos : Screen
+    data object Hidden : Screen
+    data class HiddenApp(val path: String) : Screen
 }
 
 enum class Tab(val label: String, val g: G) { Clean("Nettoyage", G.Sparkle), Folders("Dossiers", G.Folder), Apps("Applis", G.Apps) }
@@ -98,6 +100,75 @@ class AppState(val ctx: Context, val scope: CoroutineScope) {
     fun isProtected(p: String) = protectedDirs.any { p == it || p.startsWith("$it/") }
     fun touchesProtected(p: String) = isProtected(p) || protectedDirs.any { it.startsWith("$p/") }
     var progress by mutableStateOf<Progress?>(null)
+
+    // ───── Mode avancé (Shizuku) ─────
+    var shz by mutableStateOf(Shz.Missing)
+    var hidden by mutableStateOf<List<DataDir>?>(null)
+    var hiddenLoading by mutableStateOf(false)
+
+    fun refreshShz() { if (!frozen) shz = Shell.state(ctx) }
+
+    fun trimCaches() {
+        busy = "Vidage des caches…"
+        scope.launch {
+            val before = runCatching { Sys.space().free }.getOrDefault(0L)
+            val r = runCatching { withContext(Dispatchers.IO) { Shell.trimCaches() } }
+            space = runCatching { Sys.space() }.getOrNull()
+            busy = null
+            val freed = (space?.free ?: before) - before
+            if (r.isFailure) msg("Échec : ${r.exceptionOrNull()?.message ?: "Shizuku indisponible"}")
+            else msg(if (freed > 1024 * 1024) "Caches vidés : ${fmtSize(freed)} libérés" else "Caches vidés (ils étaient déjà presque vides)")
+            loadApps()
+        }
+    }
+
+    fun loadHidden() {
+        if (hiddenLoading) return
+        hiddenLoading = true
+        scope.launch {
+            val r = runCatching { withContext(Dispatchers.IO) { Shell.dataDirs() } }
+            r.onSuccess { hidden = it }.onFailure { msg("Lecture impossible : ${it.message ?: "Shizuku indisponible"}") }
+            hiddenLoading = false
+        }
+    }
+
+    /** Suppression définitive dans les données d'applis. */
+    fun deleteHidden(paths: Collection<String>, after: () -> Unit = {}) {
+        busy = "Suppression…"
+        scope.launch {
+            val before = runCatching { Sys.space().free }.getOrDefault(0L)
+            val done = runCatching { withContext(Dispatchers.IO) { Shell.delete(paths) } }.getOrDefault(emptySet())
+            hidden = hidden?.filter { it.path !in done }
+            space = runCatching { Sys.space() }.getOrNull()
+            busy = null
+            val freed = ((space?.free ?: before) - before).coerceAtLeast(0)
+            msg("${plural(done.size, "élément supprimé", "éléments supprimés")}${if (freed > 0) " · ${fmtSize(freed)} libérés" else ""}" +
+                if (done.size < paths.size) " · ${paths.size - done.size} impossible(s)" else "")
+            after()
+        }
+    }
+
+    fun emptyHidden(dir: String, after: () -> Unit = {}) {
+        busy = "Vidage du dossier…"
+        scope.launch {
+            val before = runCatching { Sys.space().free }.getOrDefault(0L)
+            val ok = runCatching { withContext(Dispatchers.IO) { Shell.emptyDir(dir) } }.getOrDefault(false)
+            space = runCatching { Sys.space() }.getOrNull()
+            busy = null
+            val freed = ((space?.free ?: before) - before).coerceAtLeast(0)
+            msg(if (ok) "Dossier vidé${if (freed > 0) " · ${fmtSize(freed)} libérés" else ""}" else "Impossible de vider ce dossier")
+            hidden = null
+            after()
+        }
+    }
+
+    fun setEnabled(a: AppItem, on: Boolean) {
+        scope.launch {
+            val ok = runCatching { withContext(Dispatchers.IO) { if (on) Shell.enable(a.pkg) else Shell.disable(a.pkg) } }.getOrDefault(false)
+            msg(if (!ok) "Action refusée par Android" else if (on) "${a.label} réactivée" else "${a.label} désactivée")
+            loadApps()
+        }
+    }
 
     var videos by mutableStateOf<List<VideoInfo>?>(null)
     var probing by mutableStateOf(false)
@@ -196,6 +267,7 @@ class AppState(val ctx: Context, val scope: CoroutineScope) {
     fun refresh() {
         if (frozen) return
         hasFiles = runCatching { Sys.hasFiles() }.getOrDefault(false)
+        refreshShz()
         if (hasFiles) scope.launch {
             runCatching { withContext(Dispatchers.IO) { trash.purgeOld() } }
             trashItems = runCatching { trash.items }.getOrDefault(emptyList())
@@ -286,7 +358,8 @@ class AppState(val ctx: Context, val scope: CoroutineScope) {
 
     fun back(): Boolean = when (val s = screen) {
         Screen.Home -> false
-        is Screen.Items, Screen.Bin, Screen.Similar, Screen.Bad, Screen.Videos -> { screen = Screen.Home; true }
+        is Screen.Items, Screen.Bin, Screen.Similar, Screen.Bad, Screen.Videos, Screen.Hidden -> { screen = Screen.Home; true }
+        is Screen.HiddenApp -> { screen = Screen.Hidden; true }
         is Screen.Folder -> {
             val root = scan?.root
             screen = if (root == null || s.path == root) Screen.Home else Screen.Folder(s.path.substringBeforeLast('/'))
@@ -312,6 +385,24 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
         )
         setContent { KoalacleanTheme { App(app) } }
+        runCatching {
+            rikka.shizuku.Shizuku.addBinderReceivedListenerSticky(binderIn)
+            rikka.shizuku.Shizuku.addBinderDeadListener(binderOut)
+            rikka.shizuku.Shizuku.addRequestPermissionResultListener(permResult)
+        }
+    }
+
+    private val binderIn = rikka.shizuku.Shizuku.OnBinderReceivedListener { runOnUiThread { app.refreshShz() } }
+    private val binderOut = rikka.shizuku.Shizuku.OnBinderDeadListener { runOnUiThread { app.refreshShz() } }
+    private val permResult = rikka.shizuku.Shizuku.OnRequestPermissionResultListener { _, _ -> runOnUiThread { app.refreshShz() } }
+
+    override fun onDestroy() {
+        runCatching {
+            rikka.shizuku.Shizuku.removeBinderReceivedListener(binderIn)
+            rikka.shizuku.Shizuku.removeBinderDeadListener(binderOut)
+            rikka.shizuku.Shizuku.removeRequestPermissionResultListener(permResult)
+        }
+        super.onDestroy()
     }
 
     override fun onResume() {
@@ -349,6 +440,8 @@ fun App(app: AppState) {
                         Screen.Similar -> SimilarScreen(app)
                         Screen.Bad -> BadScreen(app)
                         Screen.Videos -> VideoScreen(app)
+                        Screen.Hidden -> HiddenScreen(app)
+                        is Screen.HiddenApp -> HiddenAppScreen(app, s.path)
                     }
                 }
             }

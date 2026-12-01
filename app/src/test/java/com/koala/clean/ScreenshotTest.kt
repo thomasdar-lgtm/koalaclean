@@ -163,6 +163,25 @@ class ScreenshotTest {
 
     @Test fun compression() = shoot("24-compression") { it.scan = scan; it.compressing = CompressState(2, 3, "VID_20260714_183011.mp4", 47) }
 
+    @Test fun avanceAbsent() = shoot("25-mode-avance-absent") { it.scan = scan; it.space = null; it.history = emptyList() ; it.shz = Shz.Missing; it.screen = Screen.Home }
+
+    @Test fun avancePret() = shoot("26-mode-avance-pret") { it.shz = Shz.Ready; it.hasFiles = true }
+
+    @Test fun cachees() = shoot("27-donnees-cachees") {
+        it.shz = Shz.Ready
+        val d = HiddenMath.DATA
+        it.hidden = listOf(
+            DataDir("com.netflix.mediaclient", "$d/com.netflix.mediaclient", 2_550_000_000, false),
+            DataDir("com.ancien.jeu", "${HiddenMath.OBB}/com.ancien.jeu", 1_900_000_000, true),
+            DataDir("com.whatsapp", "$d/com.whatsapp", 310_000_000, false),
+            DataDir("com.vinted", "$d/com.vinted", 95_000_000, false),
+            DataDir("com.vieille.appli", "$d/com.vieille.appli", 48_000_000, false),
+        )
+        it.screen = Screen.Hidden
+    }
+
+    @Test fun cacheesAppli() = shoot("28-donnees-appli") { it.shz = Shz.Ready; it.screen = Screen.HiddenApp(HiddenMath.DATA + "/com.whatsapp") }
+
     @Test fun applis() = shoot("8-applis") { it.tab = Tab.Apps }
 
     @Test fun inutilisees() = shoot("9-applis-perm") { it.hasUsage = false; it.tab = Tab.Apps }

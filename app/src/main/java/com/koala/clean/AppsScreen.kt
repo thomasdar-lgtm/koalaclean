@@ -65,6 +65,7 @@ fun AppIcon(pkg: String, size: Int = 44) {
 fun AppsScreen(app: AppState) {
     var sort by remember { mutableStateOf(AppSort.Size) }
     var menu by remember { mutableStateOf<AppItem?>(null) }
+    var disable by remember { mutableStateOf<AppItem?>(null) }
     val all = app.apps
     Column(Modifier.fillMaxSize()) {
         Header(app, "Applis")
@@ -132,8 +133,27 @@ fun AppsScreen(app: AppState) {
                     Sys.openAppSettings(app.ctx, a.pkg)
                 },
                 if (!a.system) SheetItem(G.Close, "Désinstaller", danger = true) { Sys.uninstall(app.ctx, a.pkg) } else null,
+                if (app.shz == Shz.Ready && !a.enabled) SheetItem(G.Check, "Réactiver (mode avancé)") { app.setEnabled(a, true) }
+                else if (app.shz == Shz.Ready) SheetItem(G.Close, "Désactiver (mode avancé)", danger = true) { disable = a }
+                else null,
                 SheetItem(G.Gear, if (a.system) "Réglages (désactiver, vider…)" else "Réglages de l'appli") { Sys.openAppSettings(app.ctx, a.pkg) },
             ),
         ) { menu = null }
+    }
+    disable?.let { a ->
+        KDialog(
+            "Désactiver ${a.label} ?",
+            onDismiss = { disable = null },
+            buttons = {
+                Pill("Annuler") { disable = null }
+                Pill("Désactiver", primary = true, danger = true) { disable = null; app.setEnabled(a, false) }
+            },
+        ) {
+            Text(
+                "L'appli s'arrête et disparaît des menus, ses mises à jour sont retirées. Tu pourras la réactiver ici à tout moment.\n\n" +
+                    "Ne désactive pas une appli dont tu ne connais pas le rôle (clavier, téléphone, SMS, réglages, One UI Home…).",
+                color = Soft, fontSize = 15.sp,
+            )
+        }
     }
 }

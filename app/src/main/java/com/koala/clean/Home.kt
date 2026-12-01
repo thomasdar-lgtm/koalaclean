@@ -205,6 +205,11 @@ fun HomeScreen(app: AppState) {
                 Text("Rien à nettoyer, le téléphone est propre", color = Soft)
             }
         }
+
+        if (app.hasFiles) {
+            Section("Mode avancé")
+            ShizukuCard(app)
+        }
     }
 }
 
