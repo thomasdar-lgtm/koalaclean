@@ -1,0 +1,77 @@
+package com.koala.clean
+
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.os.Looper
+import androidx.test.core.app.ActivityScenario
+import androidx.test.core.app.ApplicationProvider
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+
+/** Captures de contrôle des écrans (téléphone type S25), avec un faux stockage. */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], qualifiers = "w393dp-h852dp-xxhdpi")
+class ScreenshotTest {
+    private val scan: ScanResult by lazy {
+        val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
+        Scanner.scan(Demo.build(File(ctx.cacheDir, "phone")))
+    }
+
+    private fun demoApps(): List<AppItem> {
+        val now = System.currentTimeMillis()
+        val mb = Demo.MB
+        return listOf(
+            AppItem("com.whatsapp", "WhatsApp", false, 180 * mb, 3900 * mb, 420 * mb, now - 900 * DAY, now - 1000),
+            AppItem("com.vinted", "Vinted", false, 160 * mb, 720 * mb, 310 * mb, now - 500 * DAY, now - DAY),
+            AppItem("com.google.android.aicore", "AICore", true, 3380 * mb, 12 * mb, 0, now - 300 * DAY, 0),
+            AppItem("com.lime3ds", "Azahar", false, 60 * mb, 2600 * mb, 40 * mb, now - 200 * DAY, now - 95 * DAY),
+            AppItem("fr.sncf.connect", "SNCF Connect", false, 140 * mb, 210 * mb, 95 * mb, now - 400 * DAY, now - 130 * DAY),
+            AppItem("com.instagram.android", "Instagram", false, 250 * mb, 1100 * mb, 640 * mb, now - 700 * DAY, now - 3 * DAY),
+        )
+    }
+
+    private fun shoot(name: String, setup: (AppState) -> Unit) {
+        val sc: ActivityScenario<MainActivity> = ActivityScenario.launch(MainActivity::class.java)
+        sc.onActivity { a ->
+            val app = a.app
+            app.frozen = true
+            app.hasFiles = true; app.hasUsage = true
+            app.space = Space(256L * 1024 * Demo.MB, 41L * 1024 * Demo.MB)
+            app.apps = demoApps()
+            setup(app)
+        }
+        repeat(15) { shadowOf(Looper.getMainLooper()).idle(); Thread.sleep(150) }
+        sc.onActivity { a ->
+            val v = a.window.decorView
+            val bmp = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888)
+            v.draw(Canvas(bmp))
+            val dir = File("build/shots").apply { mkdirs() }
+            File(dir, "$name.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        }
+        sc.close()
+    }
+
+    @Test fun accueilVide() = shoot("1-accueil-avant") { it.hasFiles = false }
+
+    @Test fun accueil() = shoot("2-accueil") { it.scan = scan }
+
+    @Test fun analyse() = shoot("3-analyse") { it.progress = Progress(18342, 52L * 1024 * Demo.MB, "/DCIM/Camera") }
+
+    @Test fun doublons() = shoot("4-doublons") { it.scan = scan; it.screen = Screen.Items(Group.Dupes) }
+
+    @Test fun gros() = shoot("5-gros-fichiers") { it.scan = scan; it.screen = Screen.Items(Group.Big) }
+
+    @Test fun dossiers() = shoot("6-dossiers") { it.scan = scan; it.tab = Tab.Folders }
+
+    @Test fun sousDossier() = shoot("7-dcim") { it.scan = scan; it.screen = Screen.Folder(scan.root + "/DCIM") }
+
+    @Test fun applis() = shoot("8-applis") { it.tab = Tab.Apps }
+
+    @Test fun inutilisees() = shoot("9-applis-perm") { it.hasUsage = false; it.tab = Tab.Apps }
+}

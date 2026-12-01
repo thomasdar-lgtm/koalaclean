@@ -1,0 +1,252 @@
+package com.koala.clean
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
+
+@Composable
+fun Header(app: AppState, title: String? = null) {
+    val scope = rememberCoroutineScope()
+    var menu by remember { mutableStateOf(false) }
+    Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 10.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (title == null) Logo(24) else Text(title, fontWeight = FontWeight.Black, fontSize = 24.sp)
+        Spacer(Modifier.weight(1f))
+        IconBtn(G.More) { menu = true }
+    }
+    if (menu) ActionSheet(
+        "Koalaclean ${BuildConfig.VERSION_NAME}",
+        listOf(
+            SheetItem(G.Update, "Rechercher une mise à jour") {
+                scope.launch {
+                    val r = runCatching { Updater.check() }
+                    r.onSuccess { app.upd.info = it; if (it == null) app.msg("Koalaclean ${BuildConfig.VERSION_NAME} est à jour") }
+                    r.onFailure { app.msg("Pas de connexion pour vérifier les mises à jour") }
+                }
+            },
+            SheetItem(G.Shield, "Autorisations") {
+                if (!app.hasFiles) Sys.askFiles(app.ctx) else if (!app.hasUsage) Sys.askUsage(app.ctx)
+                else app.msg("Toutes les autorisations sont accordées")
+            },
+        ),
+    ) { menu = false }
+}
+
+@Composable
+fun Section(text: String) {
+    Text(text.uppercase(), Modifier.padding(start = 22.dp, top = 18.dp, bottom = 8.dp), color = Muted, fontSize = 13.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp)
+}
+
+@Composable
+fun CardBox(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, content: @Composable () -> Unit) {
+    Box(
+        modifier.padding(horizontal = 16.dp, vertical = 5.dp).fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Card)
+            .border(1.dp, Line, RoundedCornerShape(20.dp))
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier).padding(16.dp)
+    ) { content() }
+}
+
+/** Carte d'autorisation manquante. */
+@Composable
+fun PermCard(title: String, text: String, button: String, onClick: () -> Unit) {
+    CardBox {
+        Column {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(40.dp).clip(CircleShape).background(Yellow.copy(alpha = 0.15f)), contentAlignment = Alignment.Center) { Glyph(G.Shield, Yellow, 22.dp) }
+                Spacer(Modifier.width(12.dp))
+                Text(title, fontWeight = FontWeight.Black, fontSize = 17.sp)
+            }
+            Spacer(Modifier.height(8.dp))
+            Text(text, color = Soft, fontSize = 14.sp)
+            Spacer(Modifier.height(12.dp))
+            Pill(button, primary = true, onClick = onClick)
+        }
+    }
+}
+
+@Composable
+fun SpaceRing(used: Float, modifier: Modifier = Modifier) {
+    Canvas(modifier) {
+        val w = 14.dp.toPx()
+        val tl = Offset(w / 2, w / 2)
+        val sz = Size(size.width - w, size.height - w)
+        drawArc(Line, 0f, 360f, false, tl, sz, style = Stroke(w))
+        drawArc(if (used > 0.9f) Red else Yellow, -90f, 360f * used.coerceIn(0f, 1f), false, tl, sz, style = Stroke(w, cap = StrokeCap.Round))
+    }
+}
+
+@Composable
+fun HomeScreen(app: AppState) {
+    val scan = app.scan
+    val sp = app.space
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
+        Header(app)
+
+        // Espace du téléphone
+        if (sp != null) CardBox {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                val ratio = sp.used.toFloat() / sp.total.coerceAtLeast(1)
+                Box(Modifier.size(112.dp), contentAlignment = Alignment.Center) {
+                    SpaceRing(ratio, Modifier.fillMaxSize())
+                    Text("${(ratio * 100).toInt()} %", fontWeight = FontWeight.Black, fontSize = 24.sp)
+                }
+                Spacer(Modifier.width(18.dp))
+                Column {
+                    Text(fmtSize(sp.free), color = Green, fontWeight = FontWeight.Black, fontSize = 26.sp)
+                    Text("libres", color = Soft, fontSize = 14.sp)
+                    Spacer(Modifier.height(8.dp))
+                    Text("${fmtSize(sp.used)} utilisés", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                    Text("sur ${fmtSize(sp.total)}", color = Muted, fontSize = 14.sp)
+                }
+            }
+        }
+
+        if (!app.hasFiles) PermCard(
+            "Accès aux fichiers",
+            "Pour analyser tout le stockage et supprimer ce qui ne sert plus, Koalaclean a besoin de l'accès à tous les fichiers. Rien ne quitte le téléphone.",
+            "Autoriser",
+        ) { Sys.askFiles(app.ctx) }
+
+        // Analyse
+        val p = app.progress
+        when {
+            p != null -> CardBox {
+                Column {
+                    Text("Analyse en cours…", fontWeight = FontWeight.Black, fontSize = 17.sp)
+                    Spacer(Modifier.height(10.dp))
+                    LinearProgressIndicator(Modifier.fillMaxWidth(), color = Yellow, trackColor = Line)
+                    Spacer(Modifier.height(10.dp))
+                    Text("${p.files} fichiers · ${fmtSize(p.bytes)}", color = Soft, fontSize = 14.sp)
+                    Text(p.step, color = Muted, fontSize = 13.sp, maxLines = 1)
+                }
+            }
+            scan == null && app.hasFiles -> CardBox {
+                Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Glyph(G.Search, Yellow, 40.dp)
+                    Spacer(Modifier.height(10.dp))
+                    Text("Lance une analyse pour voir ce qui prend de la place", color = Soft, textAlign = TextAlign.Center)
+                    Spacer(Modifier.height(14.dp))
+                    Pill("Analyser le téléphone", primary = true, glyph = G.Search) { app.startScan() }
+                }
+            }
+            scan != null -> Row(Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Analyse ${ago(scan.at).let { if (it == "aujourd'hui") "à jour" else it }} · ${plural(scan.files.size, "fichier")}", color = Muted, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                Pill("Relancer", glyph = G.Update) { app.startScan() }
+            }
+        }
+
+        if (scan != null) {
+            Section("Répartition")
+            CardBox { Breakdown(app, scan) }
+
+            Section("À nettoyer")
+            Group.entries.forEach { g ->
+                val n = scan.count(g)
+                if (n > 0) GroupRow(g, n, scan.gain(g)) { app.screen = Screen.Items(g) }
+            }
+            if (Group.entries.all { scan.count(it) == 0 }) CardBox {
+                Text("Rien à nettoyer, le téléphone est propre ✨", color = Soft)
+            }
+        }
+    }
+}
+
+@Composable
+fun Breakdown(app: AppState, scan: ScanResult) {
+    val sp = app.space
+    val appsTotal = app.apps?.sumOf { it.total } ?: 0L
+    val parts = buildList {
+        Cat.entries.forEach { c -> val v = scan.byCat[c] ?: 0L; if (v > 0) add(Triple(c.label, v, Color(c.color))) }
+        if (appsTotal > 0) add(Triple("Applis et leurs données", appsTotal, Green))
+        if (sp != null) {
+            val rest = sp.used - scan.total - appsTotal
+            if (rest > 0) add(Triple("Système et autres", rest, Line))
+        }
+    }.sortedByDescending { it.second }
+    val sum = parts.sumOf { it.second }.coerceAtLeast(1)
+    Column {
+        Row(Modifier.fillMaxWidth().height(14.dp).clip(RoundedCornerShape(7.dp))) {
+            parts.forEach { (_, v, c) -> val w = v.toFloat() / sum; if (w > 0.004f) Box(Modifier.weight(w).fillMaxSize().background(c)) }
+        }
+        Spacer(Modifier.height(12.dp))
+        parts.forEach { (label, v, c) ->
+            Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(10.dp).clip(CircleShape).background(c))
+                Spacer(Modifier.width(10.dp))
+                Text(label, color = Soft, fontSize = 15.sp, modifier = Modifier.weight(1f))
+                Text(fmtSize(v), fontWeight = FontWeight.Bold, fontSize = 15.sp)
+            }
+        }
+        if (!app.hasUsage) {
+            Spacer(Modifier.height(6.dp))
+            Text("La place des applis apparaîtra après avoir autorisé l'accès aux données d'utilisation (onglet Applis).", color = Muted, fontSize = 13.sp)
+        }
+    }
+}
+
+@Composable
+fun GroupRow(g: Group, n: Int, gain: Long, onClick: () -> Unit) {
+    CardBox(onClick = onClick) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(CardHi), contentAlignment = Alignment.Center) { Glyph(g.g, Yellow, 24.dp) }
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                Text(g.title, fontWeight = FontWeight.Black, fontSize = 16.sp)
+                Text(
+                    if (g == Group.Empty) plural(n, "dossier") else if (g == Group.Dupes) "${plural(n, "copie")} en trop" else plural(n, "fichier"),
+                    color = Muted, fontSize = 13.sp,
+                )
+            }
+            if (gain > 0) Text(fmtSize(gain), color = Yellow, fontWeight = FontWeight.Black, fontSize = 16.sp)
+            Spacer(Modifier.width(6.dp))
+            Glyph(G.Right, Muted, 18.dp)
+        }
+    }
+}
+
+@Composable
+fun NeedScan(app: AppState, what: String) {
+    Column(Modifier.fillMaxSize()) {
+        Header(app, what)
+        if (!app.hasFiles) PermCard("Accès aux fichiers", "Autorise l'accès à tous les fichiers pour explorer le stockage.", "Autoriser") { Sys.askFiles(app.ctx) }
+        else Empty("Pas encore d'analyse", "Lance une analyse pour explorer les dossiers par taille.", Modifier.weight(1f)) {
+            if (app.progress == null) Pill("Analyser le téléphone", primary = true, glyph = G.Search) { app.startScan() }
+            else Text("Analyse en cours… ${app.progress?.files ?: 0} fichiers", color = Soft)
+        }
+    }
+}
