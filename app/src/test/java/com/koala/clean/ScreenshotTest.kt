@@ -143,6 +143,15 @@ class ScreenshotTest {
 
     @Test fun accueilPhotos() = shoot("20-accueil-photos") { it.scan = scan; it.space = null; it.photoProgress = 1240 to 5310 }
 
+    @Test fun evolution() = shoot("21-evolution") {
+        val g = 1024L * 1024 * 1024; val now = System.currentTimeMillis()
+        var h = emptyList<Point>()
+        for (d in 29 downTo 0) h = History.add(h, (205 + (29 - d) / 3) * g + (if (d in 3..5) 4 * g else 0), 238 * g, now - d * DAY)
+        it.history = h
+    }
+
+    @Test fun oublies() = shoot("22-fichiers-oublies") { it.scan = scan; it.screen = Screen.Items(Group.Old) }
+
     @Test fun applis() = shoot("8-applis") { it.tab = Tab.Apps }
 
     @Test fun inutilisees() = shoot("9-applis-perm") { it.hasUsage = false; it.tab = Tab.Apps }

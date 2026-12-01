@@ -74,6 +74,15 @@ class AppState(val ctx: Context, val scope: CoroutineScope) {
         msg(if (on) "Dossier protégé : il ne sera plus proposé au nettoyage" else "Ce dossier n'est plus protégé")
     }
 
+    var history by mutableStateOf(History.parse(prefs.getString("history", null)))
+
+    /** Relevé du jour de l'espace utilisé. */
+    private fun record(sp: Space?) {
+        if (sp == null || sp.total <= 0) return
+        history = History.add(history, sp.used, sp.total)
+        prefs.edit().putString("history", History.format(history)).apply()
+    }
+
     private var viewKey: Pair<ScanResult?, Set<String>>? = null
     private var viewCache: ScanResult? = null
 
@@ -139,6 +148,7 @@ class AppState(val ctx: Context, val scope: CoroutineScope) {
         val newUsage = usage && !hasUsage
         hasUsage = usage
         space = runCatching { Sys.space() }.getOrNull()
+        record(space)
         val a = apps
         if (newUsage || a == null) loadApps()
         else {

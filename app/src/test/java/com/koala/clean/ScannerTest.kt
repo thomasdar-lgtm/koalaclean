@@ -40,6 +40,7 @@ class ScannerTest {
         assertEquals(2, s.items(Group.Screens).size)
         assertEquals(setOf("1732551.jpg", "sync.log"), s.items(Group.Junk).map { it.name }.toSet())
         assertEquals(setOf("1764012345678", ".trashed-1765000000-IMG_4512.jpg"), s.items(Group.Trashes).map { it.name }.toSet())
+        assertEquals(listOf("pack.bin"), s.items(Group.Old).map { it.name })
         // Sans liste d'applis : rien ; avec : seuls les dossiers d'applis absentes
         assertEquals(0, s.count(Group.Leftovers))
         val inst = setOf("com.whatsapp", "com.koala.clean")

@@ -46,6 +46,7 @@ enum class Group(val title: String, val sub: String, val g: G, val dirs: Boolean
     Screens("Captures d'écran", "Captures et enregistrements d'écran", G.Phone),
     Trashes("Corbeilles cachées", "Corbeilles de la Galerie, de Mes fichiers et d'autres applis : ces fichiers sont déjà « supprimés » mais occupent encore la place", G.Trash),
     Leftovers("Restes d'applis désinstallées", "Dossiers laissés par des applis qui ne sont plus sur le téléphone", G.Apps, dirs = true),
+    Old("Fichiers oubliés", "Plus de 10 Mo, pas touchés depuis plus d'un an (hors photos et vidéos de l'appareil photo)", G.Clock),
     Junk("Fichiers inutiles", "Miniatures, journaux, fichiers temporaires", G.Trash),
     Empty("Dossiers vides", "Dossiers qui ne contiennent rien", G.Box, dirs = true),
 }
@@ -93,6 +94,9 @@ class ScanResult(
         Group.Chats -> files.filter { isChat(it.path) }.sortedByDescending { it.size }
         Group.Screens -> files.filter { isScreen(it.path) }.sortedByDescending { it.modified }
         Group.Trashes -> files.filter { isTrash(it.path) }.sortedByDescending { it.size }
+        Group.Old -> files.filter {
+            it.size >= 10L * 1024 * 1024 && now - it.modified > 365 * DAY && !inDir(it.path, "DCIM") && !isTrash(it.path) && !isJunk(it.path)
+        }.sortedByDescending { it.size }
         Group.Junk -> files.filter { isJunk(it.path) }.sortedByDescending { it.size }
         Group.Empty, Group.Leftovers -> emptyList()
     }

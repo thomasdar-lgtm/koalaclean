@@ -32,16 +32,16 @@ import androidx.compose.ui.unit.sp
 
 /** Vignette carrée sélectionnable (grille de photos). */
 @Composable
-fun PhotoTile(app: AppState, f: FileItem, selected: Boolean, badge: String?, modifier: Modifier, onToggle: () -> Unit) {
+fun PhotoTile(app: AppState, f: FileItem, selected: Boolean, badge: String?, modifier: Modifier, warn: Boolean = false, onToggle: () -> Unit) {
     Box(
         modifier.aspectRatio(1f).clip(RoundedCornerShape(14.dp))
             .border(3.dp, if (selected) Red else androidx.compose.ui.graphics.Color.Transparent, RoundedCornerShape(14.dp))
             .clickable(onClick = onToggle),
     ) {
         BoxThumb(f)
-        Box(Modifier.align(Alignment.TopEnd).padding(6.dp)) { Check(selected) }
+        Box(Modifier.align(Alignment.TopEnd).padding(6.dp).clip(CircleShape).background(Navy.copy(alpha = 0.55f))) { Check(selected) }
         if (badge != null) Text(
-            badge, Modifier.align(Alignment.BottomStart).padding(6.dp).clip(RoundedCornerShape(8.dp)).background(Green).padding(horizontal = 6.dp, vertical = 2.dp),
+            badge, Modifier.align(Alignment.BottomStart).padding(6.dp).clip(RoundedCornerShape(8.dp)).background(if (warn) Orange else Green).padding(horizontal = 6.dp, vertical = 2.dp),
             color = Navy, fontSize = 11.sp, fontWeight = FontWeight.Black,
         )
         Box(
@@ -148,7 +148,7 @@ fun BadScreen(app: AppState) {
             items(list.chunked(3), key = { it[0].first.item.path }) { row ->
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     row.forEach { (p, flaw) ->
-                        PhotoTile(app, p.item, p.item.path in current, flaw.label, Modifier.weight(1f)) {
+                        PhotoTile(app, p.item, p.item.path in current, flaw.label, Modifier.weight(1f), warn = true) {
                             sel = if (p.item.path in current) current - p.item.path else current + p.item.path
                         }
                     }

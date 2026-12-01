@@ -139,6 +139,8 @@ fun HomeScreen(app: AppState) {
             }
         }
 
+        HistoryCard(app)
+
         if (!app.hasFiles) PermCard(
             "Accès aux fichiers",
             "Pour analyser tout le stockage et supprimer ce qui ne sert plus, Koalaclean a besoin de l'accès à tous les fichiers. Rien ne quitte le téléphone.",
@@ -379,6 +381,47 @@ fun PhotoRow(g: G, title: String, sub: String, gain: Long, onClick: () -> Unit) 
             Text(fmtSize(gain), color = Yellow, fontWeight = FontWeight.Black, fontSize = 16.sp)
             Spacer(Modifier.width(6.dp))
             Glyph(G.Right, Muted, 18.dp)
+        }
+    }
+}
+
+/** Évolution de l'espace utilisé : courbe sur 30 jours et variation sur 7 jours. */
+@Composable
+fun HistoryCard(app: AppState) {
+    val h = app.history.takeLast(30)
+    if (h.size < 2) return
+    val d7 = History.delta(app.history, 7)
+    CardBox {
+        Column {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Évolution", fontWeight = FontWeight.Black, fontSize = 16.sp, modifier = Modifier.weight(1f))
+                if (d7 != null) {
+                    val up = d7 > 0
+                    Text(
+                        (if (up) "+" else "−") + fmtSize(kotlin.math.abs(d7)) + " en 7 jours",
+                        color = if (up && d7 > 2L * 1024 * 1024 * 1024) Orange else if (up) Soft else Green, fontWeight = FontWeight.Bold, fontSize = 14.sp,
+                    )
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            val min = h.minOf { it.used }; val max = h.maxOf { it.used }
+            val span = (max - min).coerceAtLeast(1L shl 28)
+            Canvas(Modifier.fillMaxWidth().height(70.dp)) {
+                val n = h.size
+                val pts = h.mapIndexed { i, p ->
+                    Offset(size.width * i / (n - 1).coerceAtLeast(1), size.height - size.height * ((p.used - min).toFloat() / span) * 0.85f - size.height * 0.05f)
+                }
+                val path = androidx.compose.ui.graphics.Path().apply { moveTo(pts[0].x, pts[0].y); pts.drop(1).forEach { lineTo(it.x, it.y) } }
+                val fill = androidx.compose.ui.graphics.Path().apply { addPath(path); lineTo(size.width, size.height); lineTo(0f, size.height); close() }
+                drawPath(fill, androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Yellow.copy(alpha = 0.35f), Yellow.copy(alpha = 0f))))
+                drawPath(path, Yellow, style = Stroke(3.dp.toPx(), cap = StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+                drawCircle(Yellow, 5.dp.toPx(), pts.last())
+            }
+            Spacer(Modifier.height(6.dp))
+            Row {
+                Text(fmtDate(h.first().day * DAY), color = Muted, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                Text("Espace utilisé", color = Muted, fontSize = 12.sp)
+            }
         }
     }
 }
