@@ -145,7 +145,7 @@ class Progress(val files: Int, val bytes: Long, val step: String)
 
 object Scanner {
     /** Dossiers qu'on ne parcourt pas : inaccessibles ou réservés aux applis. */
-    private val SKIP = setOf("Android/data", "Android/obb")
+    private val SKIP = setOf("Android/data", "Android/obb", Trash.NAME)
 
     fun scan(root: File, full: Boolean = false, onProgress: (Progress) -> Unit = {}): ScanResult {
         val rootPath = root.absolutePath.trimEnd('/')

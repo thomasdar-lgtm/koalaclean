@@ -46,6 +46,7 @@ sealed interface Screen {
     data object Home : Screen
     data class Items(val group: Group) : Screen
     data class Folder(val path: String) : Screen
+    data object Bin : Screen
 }
 
 enum class Tab(val label: String, val g: G) { Clean("Nettoyage", G.Sparkle), Folders("Dossiers", G.Folder), Apps("Applis", G.Apps) }
@@ -68,6 +69,9 @@ class AppState(val ctx: Context, val scope: CoroutineScope) {
 
     var busy by mutableStateOf<String?>(null)
 
+    val trash by lazy { Trash(java.io.File(Sys.root(), Trash.NAME)) }
+    var trashItems by mutableStateOf<List<TrashItem>>(emptyList())
+
     /** Tests d'affichage : on fige les données de démonstration. */
     var frozen = false
 
@@ -77,6 +81,10 @@ class AppState(val ctx: Context, val scope: CoroutineScope) {
     fun refresh() {
         if (frozen) return
         hasFiles = runCatching { Sys.hasFiles() }.getOrDefault(false)
+        if (hasFiles) scope.launch {
+            runCatching { withContext(Dispatchers.IO) { trash.purgeOld() } }
+            trashItems = runCatching { trash.items }.getOrDefault(emptyList())
+        }
         val usage = runCatching { Sys.hasUsage(ctx) }.getOrDefault(false)
         val newUsage = usage && !hasUsage
         hasUsage = usage
@@ -115,19 +123,22 @@ class AppState(val ctx: Context, val scope: CoroutineScope) {
         }
     }
 
-    fun delete(paths: Collection<String>, after: () -> Unit = {}) {
+    /** Suppression : par défaut vers la corbeille, sinon définitive. */
+    fun delete(paths: Collection<String>, permanent: Boolean = false, after: () -> Unit = {}) {
         if (paths.isEmpty()) return
-        busy = "Suppression…"
+        busy = if (permanent) "Suppression…" else "Mise à la corbeille…"
         scope.launch {
-            val (done, freed) = withContext(Dispatchers.IO) { Scanner.delete(paths) }
+            val (done, size) = withContext(Dispatchers.IO) { if (permanent) Scanner.delete(paths) else trash.put(paths) }
             Sys.notifyDeleted(ctx, done)
             scan = scan?.without(done)
+            trashItems = trash.items
             space = runCatching { Sys.space() }.getOrNull()
             busy = null
             val failed = paths.size - done.size
             msg(
                 buildString {
-                    append(if (freed > 0) "${fmtSize(freed)} libérés" else "${plural(done.size, "élément supprimé", "éléments supprimés")}")
+                    if (permanent) append(if (size > 0) "${fmtSize(size)} libérés" else plural(done.size, "élément supprimé", "éléments supprimés"))
+                    else append("${plural(done.size, "élément mis", "éléments mis")} à la corbeille")
                     if (failed > 0) append(" · ${plural(failed, "élément")} impossible${if (failed > 1) "s" else ""} à supprimer")
                 }
             )
@@ -135,9 +146,30 @@ class AppState(val ctx: Context, val scope: CoroutineScope) {
         }
     }
 
+    fun restore(ids: Collection<String>) {
+        busy = "Restauration…"
+        scope.launch {
+            val n = withContext(Dispatchers.IO) { trash.restore(ids) }
+            trashItems = trash.items
+            busy = null
+            msg("${plural(n, "élément restauré", "éléments restaurés")} · relance une analyse pour les revoir")
+        }
+    }
+
+    fun purge(ids: Collection<String>) {
+        busy = "Suppression définitive…"
+        scope.launch {
+            val freed = withContext(Dispatchers.IO) { trash.purge(ids) }
+            trashItems = trash.items
+            space = runCatching { Sys.space() }.getOrNull()
+            busy = null
+            msg("${fmtSize(freed)} libérés")
+        }
+    }
+
     fun back(): Boolean = when (val s = screen) {
         Screen.Home -> false
-        is Screen.Items -> { screen = Screen.Home; true }
+        is Screen.Items, Screen.Bin -> { screen = Screen.Home; true }
         is Screen.Folder -> {
             val root = scan?.root
             screen = if (root == null || s.path == root) Screen.Home else Screen.Folder(s.path.substringBeforeLast('/'))
@@ -194,6 +226,7 @@ fun App(app: AppState) {
                         }
                         is Screen.Items -> GroupScreen(app, s.group)
                         is Screen.Folder -> FolderScreen(app, s.path)
+                        Screen.Bin -> BinScreen(app)
                     }
                 }
             }

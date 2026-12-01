@@ -170,6 +170,11 @@ fun HomeScreen(app: AppState) {
             }
         }
 
+        if (app.trashItems.isNotEmpty()) {
+            Section("Corbeille")
+            BinRow(app)
+        }
+
         if (scan != null) {
             Section("Répartition")
             CardBox { Breakdown(app, scan) }
@@ -193,8 +198,10 @@ fun Breakdown(app: AppState, scan: ScanResult) {
     val parts = buildList {
         Cat.entries.forEach { c -> val v = scan.byCat[c] ?: 0L; if (v > 0) add(Triple(c.label, v, Color(c.color))) }
         if (appsTotal > 0) add(Triple("Applis et leurs données", appsTotal, Green))
+        val bin = app.trashItems.sumOf { it.size }
+        if (bin > 0) add(Triple("Corbeille Koalaclean", bin, Orange))
         if (sp != null) {
-            val rest = sp.used - scan.total - appsTotal
+            val rest = sp.used - scan.total - appsTotal - bin
             if (rest > 0) add(Triple("Système et autres", rest, Line))
         }
     }.sortedByDescending { it.second }
@@ -276,6 +283,24 @@ fun ScanOption(g: G, title: String, text: String, onClick: () -> Unit) {
         Column(Modifier.weight(1f)) {
             Text(title, fontWeight = FontWeight.Black, fontSize = 16.sp)
             Text(text, color = Soft, fontSize = 13.sp)
+        }
+    }
+}
+
+@Composable
+fun BinRow(app: AppState) {
+    val items = app.trashItems
+    CardBox(onClick = { app.screen = Screen.Bin }) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(CardHi), contentAlignment = Alignment.Center) { Glyph(G.Trash, Orange, 24.dp) }
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                Text("Corbeille", fontWeight = FontWeight.Black, fontSize = 16.sp)
+                Text("${plural(items.size, "élément")} · vidée après 7 jours", color = Muted, fontSize = 13.sp)
+            }
+            Text(fmtSize(items.sumOf { it.size }), color = Orange, fontWeight = FontWeight.Black, fontSize = 16.sp)
+            Spacer(Modifier.width(6.dp))
+            Glyph(G.Right, Muted, 18.dp)
         }
     }
 }

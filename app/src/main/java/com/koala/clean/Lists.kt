@@ -114,10 +114,31 @@ fun TopBar(app: AppState, title: String, sub: String? = null, right: @Composable
     }
 }
 
+/** Case « supprimer définitivement » des fenêtres de confirmation. */
+@Composable
+fun PermanentToggle(on: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { onChange(!on) }.padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Check(on)
+        Spacer(Modifier.width(12.dp))
+        Column {
+            Text("Supprimer définitivement", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+            Text("Sans passer par la corbeille : la place est libérée tout de suite", color = Muted, fontSize = 12.sp)
+        }
+    }
+}
+
+fun deleteText(permanent: Boolean, bytes: Long): String =
+    if (permanent) (if (bytes > 0) "${fmtSize(bytes)} seront libérés tout de suite. " else "") + "Ce sera irréversible."
+    else "Direction la corbeille : tu pourras tout restaurer pendant 7 jours. La place sera libérée quand la corbeille sera vidée."
+
 /** Barre du bas « Supprimer » + confirmation. */
 @Composable
 fun DeleteBar(app: AppState, paths: Set<String>, bytes: Long, what: String, onDone: () -> Unit) {
     var confirm by remember { mutableStateOf(false) }
+    var permanent by remember { mutableStateOf(false) }
     if (paths.isEmpty()) return
     Box(Modifier.fillMaxWidth().background(Navy2).padding(horizontal = 16.dp, vertical = 10.dp)) {
         Pill(
@@ -130,13 +151,12 @@ fun DeleteBar(app: AppState, paths: Set<String>, bytes: Long, what: String, onDo
         onDismiss = { confirm = false },
         buttons = {
             Pill("Annuler") { confirm = false }
-            Pill("Supprimer", primary = true, danger = true) { confirm = false; app.delete(paths, onDone) }
+            Pill("Supprimer", primary = true, danger = true) { confirm = false; app.delete(paths, permanent, onDone) }
         },
     ) {
-        Text(
-            (if (bytes > 0) "${fmtSize(bytes)} seront libérés. " else "") + "La suppression est définitive : il n'y a pas de corbeille.",
-            color = Soft, fontSize = 15.sp,
-        )
+        Text(deleteText(permanent, bytes), color = Soft, fontSize = 15.sp)
+        Spacer(Modifier.height(12.dp))
+        PermanentToggle(permanent) { permanent = it }
     }
 }
 
@@ -261,6 +281,7 @@ fun FolderView(app: AppState, path: String, isRoot: Boolean) {
     }
     var menu by remember { mutableStateOf<Entry?>(null) }
     var confirm by remember { mutableStateOf<Entry?>(null) }
+    var permanent by remember { mutableStateOf(false) }
 
     Column(Modifier.fillMaxSize()) {
         if (isRoot) Header(app, "Dossiers")
@@ -320,16 +341,77 @@ fun FolderView(app: AppState, path: String, isRoot: Boolean) {
             onDismiss = { confirm = null },
             buttons = {
                 Pill("Annuler") { confirm = null }
-                Pill("Supprimer", primary = true, danger = true) { confirm = null; app.delete(listOf(e.path)) }
+                Pill("Supprimer", primary = true, danger = true) { confirm = null; app.delete(listOf(e.path), permanent) }
             },
         ) {
             Text(rel(app, e.path), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
             Spacer(Modifier.height(8.dp))
             Text(
-                (if (isDir) "Le dossier et tout son contenu (${fmtSize(e.size)}) seront supprimés définitivement." else "${fmtSize(e.size)} seront libérés. La suppression est définitive.") +
+                (if (isDir) "Le dossier et tout son contenu (${fmtSize(e.size)}) seront supprimés. " else "") + deleteText(permanent, e.size) +
                     (if (important) "\n\n⚠️ C'est un dossier principal du téléphone : vérifie bien qu'il ne contient rien d'important." else ""),
                 color = Soft, fontSize = 15.sp,
             )
+            Spacer(Modifier.height(12.dp))
+            PermanentToggle(permanent) { permanent = it }
         }
     }
+}
+
+// ───────────── Corbeille ─────────────
+
+@Composable
+fun BinScreen(app: AppState) {
+    val items = app.trashItems.sortedByDescending { it.at }
+    var sel by remember { mutableStateOf(setOf<String>()) }
+    var confirmAll by remember { mutableStateOf(false) }
+    val current = sel.filter { id -> items.any { it.id == id } }.toSet()
+    Column(Modifier.fillMaxSize()) {
+        TopBar(app, "Corbeille", "${plural(items.size, "élément")} · ${fmtSize(items.sumOf { it.size })}") {
+            if (items.isNotEmpty()) Text(
+                "Vider", Modifier.clip(RoundedCornerShape(12.dp)).clickable { confirmAll = true }.padding(10.dp),
+                color = Red, fontWeight = FontWeight.Bold,
+            )
+        }
+        if (items.isEmpty()) Empty("Corbeille vide", "Ce que tu supprimes y reste 7 jours avant de disparaître.", Modifier.weight(1f))
+        else LazyColumn(Modifier.weight(1f)) {
+            item { Text("Vidée automatiquement après 7 jours", Modifier.padding(start = 20.dp, bottom = 8.dp), color = Muted, fontSize = 13.sp) }
+            items(items, key = { it.id }) { t ->
+                Row(
+                    Modifier.fillMaxWidth().clickable { sel = if (t.id in current) current - t.id else current + t.id }.padding(horizontal = 16.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Check(t.id in current)
+                    Spacer(Modifier.width(12.dp))
+                    Box(Modifier.size(48.dp).clip(RoundedCornerShape(12.dp)).background(CardHi), contentAlignment = Alignment.Center) {
+                        val c = catOf(t.name)
+                        if (t.dir) Glyph(G.Folder, Yellow, 24.dp) else Glyph(c.g, Color(c.color), 24.dp)
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(t.name, fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(rel(app, t.orig.substringBeforeLast('/')), color = Muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        val left = t.left()
+                        Text(if (left <= 0) "Disparaît aujourd'hui" else "Disparaît dans ${plural(left, "jour")}", color = if (left <= 1) Orange else Muted, fontSize = 12.sp)
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Text(fmtSize(t.size), fontWeight = FontWeight.Bold, fontSize = 14.sp, color = Soft)
+                }
+            }
+        }
+        if (current.isNotEmpty()) Row(
+            Modifier.fillMaxWidth().background(Navy2).padding(horizontal = 16.dp, vertical = 10.dp),
+            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp),
+        ) {
+            Pill("Restaurer ${current.size}", Modifier.weight(1f), primary = true, glyph = G.Restore) { app.restore(current); sel = emptySet() }
+            Pill("Supprimer", Modifier.weight(1f), danger = true, glyph = G.Trash) { app.purge(current); sel = emptySet() }
+        }
+    }
+    if (confirmAll) KDialog(
+        "Vider la corbeille ?",
+        onDismiss = { confirmAll = false },
+        buttons = {
+            Pill("Annuler") { confirmAll = false }
+            Pill("Vider", primary = true, danger = true) { confirmAll = false; app.purge(items.map { it.id }) }
+        },
+    ) { Text("${fmtSize(items.sumOf { it.size })} seront libérés. Ce sera irréversible.", color = Soft, fontSize = 15.sp) }
 }

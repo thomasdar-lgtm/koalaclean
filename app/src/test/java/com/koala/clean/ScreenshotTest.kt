@@ -86,6 +86,19 @@ class ScreenshotTest {
 
     @Test fun choix() = shoot("10-choix-analyse") { it.scan = scan; it.askScan = true }
 
+    private fun bin(): List<TrashItem> {
+        val now = System.currentTimeMillis()
+        return listOf(
+            TrashItem("1", "/storage/emulated/0/Download/roms-pack.zip", 2300 * Demo.MB, now - 6 * DAY - 3600000, false),
+            TrashItem("2", "/storage/emulated/0/DCIM/Camera/VID_20260714_183011.mp4", 1450 * Demo.MB, now - 2 * DAY, false),
+            TrashItem("3", "/storage/emulated/0/Old", 0, now - 3600000, true),
+        )
+    }
+
+    @Test fun corbeille() = shoot("11-corbeille") { it.trashItems = bin(); it.screen = Screen.Bin }
+
+    @Test fun accueilCorbeille() = shoot("12-accueil-corbeille") { it.trashItems = bin(); it.scan = scan }
+
     @Test fun applis() = shoot("8-applis") { it.tab = Tab.Apps }
 
     @Test fun inutilisees() = shoot("9-applis-perm") { it.hasUsage = false; it.tab = Tab.Apps }

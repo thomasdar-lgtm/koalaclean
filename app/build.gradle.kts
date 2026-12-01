@@ -13,8 +13,8 @@ android {
         // L'accès à tous les fichiers n'existe qu'à partir d'Android 11
         minSdk = 30
         targetSdk = 35
-        versionCode = 3
-        versionName = "1.0.2"
+        versionCode = 4
+        versionName = "1.1.0"
     }
 
     signingConfigs {
