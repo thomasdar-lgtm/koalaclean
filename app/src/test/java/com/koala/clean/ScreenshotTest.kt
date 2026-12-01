@@ -37,17 +37,20 @@ class ScreenshotTest {
     }
 
     private fun shoot(name: String, setup: (AppState) -> Unit) {
-        // L'état est préparé avant d'ouvrir l'écran : la toute première image affiche déjà la démo
+        MainActivity.shared = null
         val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
         ctx.getSharedPreferences("koalaclean", 0).edit().clear().commit()
-        val app = AppState(ctx, kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main))
-        app.frozen = true
-        app.hasFiles = true; app.hasUsage = true
-        app.space = Space(256L * 1024 * Demo.MB, 41L * 1024 * Demo.MB)
-        app.apps = demoApps()
-        setup(app)
-        MainActivity.shared = app
         val sc: ActivityScenario<MainActivity> = ActivityScenario.launch(MainActivity::class.java)
+        sc.onActivity { a ->
+            val app = a.app
+            app.frozen = true
+            app.hasFiles = true; app.hasUsage = true
+            app.space = Space(256L * 1024 * Demo.MB, 41L * 1024 * Demo.MB)
+            app.apps = demoApps()
+            setup(app)
+        }
+        // L'écran est recréé : sa première image part directement de l'état de démo (gardé hors de l'écran)
+        sc.recreate()
         repeat(20) {
             androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
             shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(100))
