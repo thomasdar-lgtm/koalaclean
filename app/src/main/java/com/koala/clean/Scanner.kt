@@ -37,15 +37,17 @@ class FileItem(val path: String, val size: Long, val modified: Long) {
 }
 
 /** Les différents nettoyages proposés. */
-enum class Group(val title: String, val sub: String, val g: G) {
+enum class Group(val title: String, val sub: String, val g: G, val dirs: Boolean = false) {
     Dupes("Doublons", "Fichiers identiques en plusieurs exemplaires", G.Copy),
     Big("Gros fichiers", "Fichiers de plus de 50 Mo", G.Archive),
     Downloads("Vieux téléchargements", "Dans Download depuis plus de 3 mois", G.Download),
     Apks("Fichiers APK", "Installateurs d'applis qui traînent", G.Android),
     Chats("Médias de messageries", "WhatsApp, Telegram, Messenger, Discord…", G.Chat),
     Screens("Captures d'écran", "Captures et enregistrements d'écran", G.Phone),
+    Trashes("Corbeilles cachées", "Corbeilles de la Galerie, de Mes fichiers et d'autres applis : ces fichiers sont déjà « supprimés » mais occupent encore la place", G.Trash),
+    Leftovers("Restes d'applis désinstallées", "Dossiers laissés par des applis qui ne sont plus sur le téléphone", G.Apps, dirs = true),
     Junk("Fichiers inutiles", "Miniatures, journaux, fichiers temporaires", G.Trash),
-    Empty("Dossiers vides", "Dossiers qui ne contiennent rien", G.Box),
+    Empty("Dossiers vides", "Dossiers qui ne contiennent rien", G.Box, dirs = true),
 }
 
 class ScanResult(
@@ -72,20 +74,39 @@ class ScanResult(
         Group.Apks -> files.filter { it.cat == Cat.Apk }.sortedByDescending { it.size }
         Group.Chats -> files.filter { isChat(it.path) }.sortedByDescending { it.size }
         Group.Screens -> files.filter { isScreen(it.path) }.sortedByDescending { it.modified }
+        Group.Trashes -> files.filter { isTrash(it.path) }.sortedByDescending { it.size }
         Group.Junk -> files.filter { isJunk(it.path) }.sortedByDescending { it.size }
-        Group.Empty -> emptyList()
+        Group.Empty, Group.Leftovers -> emptyList()
+    }
+
+    /** Pour les groupes de dossiers : la liste des dossiers concernés. */
+    fun dirs(g: Group, installed: Set<String> = emptySet()): List<String> = when (g) {
+        Group.Empty -> emptyDirs
+        Group.Leftovers -> leftovers(installed)
+        else -> emptyList()
+    }
+
+    /**
+     * Dossiers d'applis absentes : Android/media/<appli> et dossiers à la racine nommés comme une appli.
+     * Sans liste d'applis installées (pas encore chargée), on ne propose rien.
+     */
+    fun leftovers(installed: Set<String>): List<String> {
+        if (installed.isEmpty()) return emptyList()
+        val media = children["$root/Android/media"].orEmpty()
+        val top = children[root].orEmpty().filter { PKG.matches(it.substringAfterLast('/')) }
+        return (media + top).filter { it.substringAfterLast('/') !in installed }.sortedByDescending { dirSize[it] ?: 0L }
     }
 
     /** Taille récupérable d'un groupe (pour les doublons : tout sauf un exemplaire). */
-    fun gain(g: Group): Long = when (g) {
-        Group.Dupes -> dupes.sumOf { d -> d.drop(1).sumOf { it.size } }
-        Group.Empty -> 0L
+    fun gain(g: Group, installed: Set<String> = emptySet()): Long = when {
+        g == Group.Dupes -> dupes.sumOf { d -> d.drop(1).sumOf { it.size } }
+        g.dirs -> dirs(g, installed).sumOf { dirSize[it] ?: 0L }
         else -> items(g).sumOf { it.size }
     }
 
-    fun count(g: Group): Int = when (g) {
-        Group.Empty -> emptyDirs.size
-        Group.Dupes -> dupes.sumOf { it.size - 1 }
+    fun count(g: Group, installed: Set<String> = emptySet()): Int = when {
+        g == Group.Dupes -> dupes.sumOf { it.size - 1 }
+        g.dirs -> dirs(g, installed).size
         else -> items(g).size
     }
 
@@ -129,6 +150,14 @@ class ScanResult(
             "/Movies/Messenger/", "/Pictures/Discord/", "/Signal/", "/DCIM/Snapchat/", "/Pictures/Instagram/",
         )
         fun isChat(p: String) = CHAT.any { p.contains(it, ignoreCase = true) } && !p.endsWith("/.nomedia")
+
+        private val PKG = Regex("^[a-zA-Z][a-zA-Z0-9_]*(\\.[a-zA-Z][a-zA-Z0-9_]*)+$")
+
+        fun isTrash(p: String): Boolean {
+            val l = p.lowercase()
+            return l.contains("/android/.trash/") || l.contains("/.trash/") || l.contains("/.trashbin/") || l.contains("/.recycle") ||
+                l.substringAfterLast('/').startsWith(".trashed-")
+        }
 
         fun isScreen(p: String) = p.contains("/Screenshots/", ignoreCase = true) || p.contains("/Screen recordings/", ignoreCase = true)
 
@@ -199,7 +228,7 @@ object Scanner {
     const val QUICK_LIMIT = 64L * 1024 * 1024
 
     fun findDupes(files: List<FileItem>, minSize: Long = 10 * 1024, quickLimit: Long = QUICK_LIMIT, onProgress: (Int, Int) -> Unit = { _, _ -> }): List<List<FileItem>> {
-        val bySize = files.filter { it.size >= minSize && !ScanResult.isJunk(it.path) }.groupBy { it.size }.values.filter { it.size > 1 }
+        val bySize = files.filter { it.size >= minSize && !ScanResult.isJunk(it.path) && !ScanResult.isTrash(it.path) }.groupBy { it.size }.values.filter { it.size > 1 }
         val total = bySize.sumOf { it.size }
         var done = 0
         val out = ArrayList<List<FileItem>>()

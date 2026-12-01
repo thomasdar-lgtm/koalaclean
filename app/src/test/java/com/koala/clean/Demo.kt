@@ -41,6 +41,12 @@ object Demo {
         file(root, "Music/Playlist voiture/Daft Punk - One More Time.mp3", 9 * MB, 300)
         file(root, "DCIM/.thumbnails/1732551.jpg", 900 * 1024, 40)
         file(root, "romstation/logs/sync.log", 2 * MB, 80)
+        // Corbeilles cachées
+        file(root, "Android/.Trash/com.sec.android.gallery3d/trash/0/1764012345678", 6 * Demo.MB, 12)
+        file(root, "Pictures/.trashed-1765000000-IMG_4512.jpg", 3 * Demo.MB + 17, 10)
+        // Restes d'applis désinstallées
+        file(root, "Android/media/com.ancienne.appli/cache/pack.bin", 140 * Demo.MB, 400)
+        file(root, "com.autre.appli/save.dat", 1 * Demo.MB, 500)
         File(root, "Movies/Vide").mkdirs()
         File(root, "Old/Sous-dossier/Encore").mkdirs()
         return root

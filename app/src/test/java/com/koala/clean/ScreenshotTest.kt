@@ -99,6 +99,12 @@ class ScreenshotTest {
 
     @Test fun accueilCorbeille() = shoot("12-accueil-corbeille") { it.trashItems = bin(); it.scan = scan }
 
+    @Test fun restes() = shoot("13-restes-applis") { it.scan = scan; it.screen = Screen.Items(Group.Leftovers) }
+
+    @Test fun corbeillesCachees() = shoot("14-corbeilles-cachees") { it.scan = scan; it.screen = Screen.Items(Group.Trashes) }
+
+    @Test fun accueilBas() = shoot("15-accueil-groupes") { it.scan = scan; it.space = null }
+
     @Test fun applis() = shoot("8-applis") { it.tab = Tab.Apps }
 
     @Test fun inutilisees() = shoot("9-applis-perm") { it.hasUsage = false; it.tab = Tab.Apps }

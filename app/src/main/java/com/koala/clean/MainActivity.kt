@@ -64,6 +64,8 @@ class AppState(val ctx: Context, val scope: CoroutineScope) {
     var progress by mutableStateOf<Progress?>(null)
 
     var apps by mutableStateOf<List<AppItem>?>(null)
+    /** Paquets installés (pour repérer les restes d'applis désinstallées). */
+    val installed: Set<String> get() = apps?.let { a -> a.mapTo(HashSet()) { it.pkg } + ctx.packageName } ?: emptySet()
     var appsLoading by mutableStateOf(false)
     var showSystem by mutableStateOf(false)
 

@@ -180,11 +180,12 @@ fun HomeScreen(app: AppState) {
             CardBox { Breakdown(app, scan) }
 
             Section("À nettoyer")
+            val inst = app.installed
             Group.entries.forEach { g ->
-                val n = scan.count(g)
-                if (n > 0) GroupRow(g, n, scan.gain(g)) { app.screen = Screen.Items(g) }
+                val n = scan.count(g, inst)
+                if (n > 0) GroupRow(g, n, scan.gain(g, inst)) { app.screen = Screen.Items(g) }
             }
-            if (Group.entries.all { scan.count(it) == 0 }) CardBox {
+            if (Group.entries.all { scan.count(it, inst) == 0 }) CardBox {
                 Text("Rien à nettoyer, le téléphone est propre ✨", color = Soft)
             }
         }
@@ -199,7 +200,7 @@ fun Breakdown(app: AppState, scan: ScanResult) {
         Cat.entries.forEach { c -> val v = scan.byCat[c] ?: 0L; if (v > 0) add(Triple(c.label, v, Color(c.color))) }
         if (appsTotal > 0) add(Triple("Applis et leurs données", appsTotal, Green))
         val bin = app.trashItems.sumOf { it.size }
-        if (bin > 0) add(Triple("Corbeille Koalaclean", bin, Orange))
+        if (bin > 0) add(Triple("Corbeille Koalaclean", bin, Color(0xFFFF6FAE)))
         if (sp != null) {
             val rest = sp.used - scan.total - appsTotal - bin
             if (rest > 0) add(Triple("Système et autres", rest, Line))
@@ -235,7 +236,7 @@ fun GroupRow(g: Group, n: Int, gain: Long, onClick: () -> Unit) {
             Column(Modifier.weight(1f)) {
                 Text(g.title, fontWeight = FontWeight.Black, fontSize = 16.sp)
                 Text(
-                    if (g == Group.Empty) plural(n, "dossier") else if (g == Group.Dupes) "${plural(n, "copie")} en trop" else plural(n, "fichier"),
+                    if (g.dirs) plural(n, "dossier") else if (g == Group.Dupes) "${plural(n, "copie")} en trop" else plural(n, "fichier"),
                     color = Muted, fontSize = 13.sp,
                 )
             }

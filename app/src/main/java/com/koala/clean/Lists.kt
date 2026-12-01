@@ -163,22 +163,24 @@ fun DeleteBar(app: AppState, paths: Set<String>, bytes: Long, what: String, onDo
 @Composable
 fun GroupScreen(app: AppState, g: Group) {
     val scan = app.scan ?: return
+    val inst = app.installed
     val items = remember(scan, g) { scan.items(g) }
+    val dirs = remember(scan, g, inst) { scan.dirs(g, inst) }
     val sets = remember(scan, g) { if (g == Group.Dupes) scan.dupes else emptyList() }
     var sel by remember(g) {
         mutableStateOf(
             when (g) {
                 Group.Dupes -> scan.dupes.flatMap { d -> d.drop(1).map { it.path } }.toSet()
-                Group.Empty -> scan.emptyDirs.toSet()
-                Group.Junk -> items.map { it.path }.toSet()
+                Group.Empty -> dirs.toSet()
+                Group.Junk, Group.Trashes -> items.map { it.path }.toSet()
                 else -> emptySet()
             }
         )
     }
     // Après une suppression, on retire de la sélection ce qui n'existe plus
-    val alive = remember(scan, g) { if (g == Group.Empty) scan.emptyDirs.toSet() else items.mapTo(HashSet()) { it.path } }
+    val alive = remember(scan, g, dirs) { if (g.dirs) dirs.toSet() else items.mapTo(HashSet()) { it.path } }
     val current = sel.filter { it in alive }.toSet()
-    val bytes = items.filter { it.path in current }.sumOf { it.size }
+    val bytes = if (g.dirs) current.sumOf { scan.dirSize[it] ?: 0L } else items.filter { it.path in current }.sumOf { it.size }
 
     fun toggle(p: String) {
         if (p in current) { sel = current - p; return }
@@ -190,8 +192,9 @@ fun GroupScreen(app: AppState, g: Group) {
     }
 
     val all = alive.isNotEmpty() && current.size == alive.size
+    val total = if (g.dirs) dirs.sumOf { scan.dirSize[it] ?: 0L } else items.sumOf { it.size }
     Column(Modifier.fillMaxSize()) {
-        TopBar(app, g.title, if (g == Group.Empty) plural(alive.size, "dossier") else "${plural(items.size, "fichier")} · ${fmtSize(items.sumOf { it.size })}") {
+        TopBar(app, g.title, "${plural(alive.size, if (g.dirs) "dossier" else "fichier")}${if (total > 0) " · ${fmtSize(total)}" else ""}") {
             if (g != Group.Dupes && alive.isNotEmpty()) Text(
                 if (all) "Aucun" else "Tout",
                 Modifier.clip(RoundedCornerShape(12.dp)).clickable { sel = if (all) emptySet() else alive }.padding(10.dp),
@@ -201,14 +204,23 @@ fun GroupScreen(app: AppState, g: Group) {
         if (alive.isEmpty()) Empty("C'est propre", "Plus rien dans cette catégorie.", Modifier.weight(1f))
         else LazyColumn(Modifier.weight(1f)) {
             item { Text(g.sub, Modifier.padding(start = 20.dp, end = 20.dp, bottom = 8.dp), color = Muted, fontSize = 13.sp) }
-            when (g) {
-                Group.Empty -> items(scan.emptyDirs, key = { it }) { p ->
+            when {
+                g.dirs -> items(dirs, key = { it }) { p ->
                     Row(Modifier.fillMaxWidth().clickable { toggle(p) }.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Check(p in current); Spacer(Modifier.width(12.dp)); Glyph(G.Box, Muted, 26.dp); Spacer(Modifier.width(12.dp))
-                        Text(rel(app, p), color = Soft, fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Check(p in current); Spacer(Modifier.width(12.dp))
+                        Box(Modifier.size(48.dp).clip(RoundedCornerShape(12.dp)).background(CardHi).clickable { app.screen = Screen.Folder(p) }, contentAlignment = Alignment.Center) {
+                            Glyph(if (g == Group.Empty) G.Box else G.Folder, if (g == Group.Empty) Muted else Yellow, 24.dp)
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(p.substringAfterLast('/'), fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(rel(app, p.substringBeforeLast('/')), color = Muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        val sz = scan.dirSize[p] ?: 0L
+                        if (sz > 0) { Spacer(Modifier.width(8.dp)); Text(fmtSize(sz), fontWeight = FontWeight.Bold, fontSize = 14.sp, color = Soft) }
                     }
                 }
-                Group.Dupes -> sets.forEachIndexed { i, set ->
+                g == Group.Dupes -> sets.forEachIndexed { i, set ->
                     item(key = "h$i") {
                         Text(
                             "${set.size} exemplaires · ${fmtSize(set[0].size)} chacun" + if (!scan.full && set[0].size > Scanner.QUICK_LIMIT) " · vérif. rapide" else "",
@@ -220,7 +232,7 @@ fun GroupScreen(app: AppState, g: Group) {
                 else -> items(items, key = { it.path }) { f -> FileRow(app, f, f.path in current) { toggle(f.path) } }
             }
         }
-        DeleteBar(app, current, bytes, if (g == Group.Empty) "dossier" else "fichier") { sel = emptySet() }
+        DeleteBar(app, current, bytes, if (g.dirs) "dossier" else "fichier") { sel = emptySet() }
     }
 }
 
