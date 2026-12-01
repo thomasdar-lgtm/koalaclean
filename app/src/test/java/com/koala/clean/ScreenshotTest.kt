@@ -21,7 +21,12 @@ class ScreenshotTest {
     /** Démarre le moteur graphique natif sur le fil principal, avant tout chargement d'image en arrière-plan. */
     @org.junit.Before fun warmup() {
         Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888).let { b -> Canvas(b).drawColor(0); b.recycle() }
-        java.nio.ByteBuffer.allocateDirect(8).asLongBuffer(); java.nio.ByteBuffer.allocateDirect(8).asDoubleBuffer()
+        // Décodeurs d'images démarrés ici aussi (les miniatures sont ensuite chargées en arrière-plan)
+        val png = java.io.ByteArrayOutputStream().also { o -> Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888).compress(Bitmap.CompressFormat.PNG, 100, o) }.toByteArray()
+        android.graphics.BitmapFactory.decodeByteArray(png, 0, png.size)
+        runCatching { android.graphics.ImageDecoder.decodeBitmap(android.graphics.ImageDecoder.createSource(java.nio.ByteBuffer.wrap(png))) }
+        val f = File.createTempFile("w", ".jpg").apply { writeBytes(png) }
+        runCatching { android.media.ThumbnailUtils.createImageThumbnail(f, android.util.Size(4, 4), null) }
     }
 
     private val scan: ScanResult by lazy {
