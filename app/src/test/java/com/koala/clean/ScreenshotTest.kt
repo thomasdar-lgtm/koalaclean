@@ -25,7 +25,7 @@ class ScreenshotTest {
         val png = java.io.ByteArrayOutputStream().also { o -> Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888).compress(Bitmap.CompressFormat.PNG, 100, o) }.toByteArray()
         android.graphics.BitmapFactory.decodeByteArray(png, 0, png.size)
         runCatching { android.graphics.ImageDecoder.decodeBitmap(android.graphics.ImageDecoder.createSource(java.nio.ByteBuffer.wrap(png))) }
-        val f = File.createTempFile("w", ".jpg").apply { writeBytes(png) }
+        val f = File.createTempFile("warmup", ".jpg").apply { writeBytes(png) }
         runCatching { android.media.ThumbnailUtils.createImageThumbnail(f, android.util.Size(4, 4), null) }
     }
 
