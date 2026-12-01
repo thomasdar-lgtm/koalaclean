@@ -18,6 +18,12 @@ import java.io.File
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], qualifiers = "w393dp-h852dp-xxhdpi")
 class ScreenshotTest {
+    /** Démarre le moteur graphique natif sur le fil principal, avant tout chargement d'image en arrière-plan. */
+    @org.junit.Before fun warmup() {
+        Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888).let { b -> Canvas(b).drawColor(0); b.recycle() }
+        java.nio.ByteBuffer.allocateDirect(8).asLongBuffer(); java.nio.ByteBuffer.allocateDirect(8).asDoubleBuffer()
+    }
+
     private val scan: ScanResult by lazy {
         val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
         Scanner.scan(Demo.build(File(ctx.cacheDir, "phone")))
