@@ -80,18 +80,19 @@ fun AppsScreen(app: AppState) {
             Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Yellow) }
             return@Column
         }
-        val shown = remember(all, app.showSystem) { if (app.showSystem) all else all.filter { !it.system } }
+        val shown = remember(all, app.showSystem) { all.filter { it.system == app.showSystem } }
         val list = remember(shown, sort) { sortApps(shown, sort) }
         Row(Modifier.padding(horizontal = 20.dp)) {
-            Text("${plural(shown.size, "appli")} · ${fmtSize(shown.sumOf { it.total })}", color = Muted, fontSize = 13.sp, modifier = Modifier.weight(1f))
+            Text("${plural(shown.size, if (app.showSystem) "appli système" else "appli", if (app.showSystem) "applis système" else "applis")} · ${fmtSize(shown.sumOf { it.total })}", color = Muted, fontSize = 13.sp, modifier = Modifier.weight(1f))
             Text("Cache : ${fmtSize(shown.sumOf { it.cacheBytes })}", color = Muted, fontSize = 13.sp)
         }
         Row(
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            AppSort.entries.forEach { s -> Chip(s.label, sort == s) { sort = s } }
-            Chip("Système", app.showSystem, glyph = G.Gear) { app.showSystem = !app.showSystem }
+            Chip("Mes applis", !app.showSystem, glyph = G.Apps) { app.showSystem = false; if (sort == AppSort.Unused) sort = AppSort.Size }
+            Chip("Système", app.showSystem, glyph = G.Gear) { app.showSystem = true; if (sort == AppSort.Unused) sort = AppSort.Size }
+            AppSort.entries.filter { !(app.showSystem && it == AppSort.Unused) }.forEach { s -> Chip(s.label, sort == s) { sort = s } }
         }
         if (list.isEmpty()) Empty(
             if (sort == AppSort.Unused) "Aucune appli oubliée" else "Aucune appli",

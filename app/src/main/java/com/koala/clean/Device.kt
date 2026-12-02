@@ -83,7 +83,8 @@ object Sys {
             AppItem(
                 pkg = pi.packageName,
                 label = runCatching { ai.loadLabel(pm).toString() }.getOrDefault(pi.packageName),
-                system = (ai.flags and ApplicationInfo.FLAG_SYSTEM) != 0 && (ai.flags and ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) == 0,
+                // Appli fournie avec le téléphone (même si elle a été mise à jour depuis le Store)
+                system = (ai.flags and ApplicationInfo.FLAG_SYSTEM) != 0,
                 appBytes = st?.appBytes ?: 0L,
                 dataBytes = st?.dataBytes ?: 0L,
                 cacheBytes = st?.cacheBytes ?: 0L,

@@ -41,6 +41,8 @@ class ScreenshotTest {
             AppItem("com.whatsapp", "WhatsApp", false, 180 * mb, 3900 * mb, 420 * mb, now - 900 * DAY, now - 1000),
             AppItem("com.vinted", "Vinted", false, 160 * mb, 720 * mb, 310 * mb, now - 500 * DAY, now - DAY),
             AppItem("com.google.android.aicore", "AICore", true, 3380 * mb, 12 * mb, 0, now - 300 * DAY, 0),
+            AppItem("com.samsung.android.visionmodel", "Vision Model", true, 2100 * mb, 4 * mb, 0, now - 300 * DAY, 0),
+            AppItem("com.samsung.android.bixby.agent", "Bixby Voice", true, 310 * mb, 60 * mb, 12 * mb, now - 300 * DAY, 0, enabled = false),
             AppItem("com.lime3ds", "Azahar", false, 60 * mb, 2600 * mb, 40 * mb, now - 200 * DAY, now - 95 * DAY),
             AppItem("fr.sncf.connect", "SNCF Connect", false, 140 * mb, 210 * mb, 95 * mb, now - 400 * DAY, now - 130 * DAY),
             AppItem("com.instagram.android", "Instagram", false, 250 * mb, 1100 * mb, 640 * mb, now - 700 * DAY, now - 3 * DAY),
@@ -181,6 +183,8 @@ class ScreenshotTest {
     }
 
     @Test fun cacheesAppli() = shoot("28-donnees-appli") { it.shz = Shz.Ready; it.screen = Screen.HiddenApp(HiddenMath.DATA + "/com.whatsapp") }
+
+    @Test fun applisSysteme() = shoot("29-applis-systeme") { it.tab = Tab.Apps; it.showSystem = true; it.shz = Shz.Ready }
 
     @Test fun applis() = shoot("8-applis") { it.tab = Tab.Apps }
 
