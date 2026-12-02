@@ -160,7 +160,8 @@ fun DisableDialog(app: AppState, list: List<AppItem>, after: () -> Unit = {}, on
         },
     ) {
         Text(
-            "L'appli s'arrête et disparaît des menus. Tu pourras la réactiver depuis l'onglet Applis à tout moment.",
+            if (list.size == 1) "L'appli s'arrête et disparaît des menus. Tu pourras la réactiver depuis l'onglet Applis à tout moment."
+            else "Les applis s'arrêtent et disparaissent des menus. Tu pourras les réactiver depuis l'onglet Applis à tout moment.",
             color = Soft, fontSize = 15.sp,
         )
         Spacer(Modifier.height(12.dp))

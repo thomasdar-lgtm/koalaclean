@@ -193,6 +193,8 @@ fun HomeScreen(app: AppState) {
             }
             PhotoRows(app)
             VideoRow(app, v)
+            val wa = remember(v) { v.files.filter { Whats.catOf(it.path) != null } }
+            if (wa.isNotEmpty()) PhotoRow(G.Chat, "WhatsApp en détail", "Vocaux, vidéos, envoyés, statuts… ${plural(wa.size, "fichier")}", wa.sumOf { it.size }) { app.screen = Screen.Wa }
             if (app.protectedDirs.isNotEmpty()) Row(Modifier.padding(horizontal = 22.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Glyph(G.Lock, Green, 16.dp)
                 Spacer(Modifier.width(8.dp))

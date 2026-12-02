@@ -47,6 +47,13 @@ object Demo {
         // Restes d'applis désinstallées
         file(root, "Android/media/com.ancienne.appli/cache/pack.bin", 140 * Demo.MB, 400)
         file(root, "com.autre.appli/save.dat", 1 * Demo.MB, 500)
+        // WhatsApp en détail
+        val wa = "Android/media/com.whatsapp/WhatsApp/Media"
+        file(root, "$wa/WhatsApp Images/Sent/IMG-20261101-WA0003.jpg", 1 * Demo.MB, 30)
+        file(root, "$wa/WhatsApp Voice Notes/202648/PTT-20261125-WA0004.opus", 200 * 1024, 7)
+        file(root, "$wa/.Statuses/a1b2c3.mp4", 6 * Demo.MB, 1)
+        file(root, "$wa/WhatsApp Stickers/STK-20261010-WA0001.webp", 40 * 1024, 50)
+        file(root, "$wa/WhatsApp Documents/Facture.pdf", 500 * 1024, 200)
         File(root, "Movies/Vide").mkdirs()
         File(root, "Old/Sous-dossier/Encore").mkdirs()
         return root

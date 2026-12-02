@@ -36,7 +36,7 @@ class ScannerTest {
         assertEquals(setOf("VID_20260714_183011.mp4", "VID_20261102_120501.mp4", "roms-pack.zip", "VID-20261003-WA0007.mp4", "pack.bin"), s.items(Group.Big).map { it.name }.toSet())
         assertEquals(setOf("Azahar-2125.apk", "Koalants.apk"), s.items(Group.Apks).map { it.name }.toSet())
         assertEquals(setOf("Azahar-2125.apk", "roms-pack.zip", "billet-train.pdf"), s.items(Group.Downloads).map { it.name }.toSet())
-        assertEquals(3, s.items(Group.Chats).size)
+        assertEquals(8, s.items(Group.Chats).size)
         assertEquals(2, s.items(Group.Screens).size)
         assertEquals(setOf("1732551.jpg", "sync.log"), s.items(Group.Junk).map { it.name }.toSet())
         assertEquals(setOf("1764012345678", ".trashed-1765000000-IMG_4512.jpg"), s.items(Group.Trashes).map { it.name }.toSet())

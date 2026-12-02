@@ -196,6 +196,10 @@ class ScreenshotTest {
         it.askDisable = it.apps!!.filter { a -> a.label == "AICore" || a.label == "Vision Model" }
     }
 
+    @Test fun whatsapp() = shoot("32-whatsapp") { it.scan = scan; it.screen = Screen.Wa }
+
+    @Test fun whatsappListe() = shoot("33-whatsapp-statuts") { it.scan = scan; it.screen = Screen.WaList(WaCat.Videos) }
+
     @Test fun applis() = shoot("8-applis") { it.tab = Tab.Apps }
 
     @Test fun inutilisees() = shoot("9-applis-perm") { it.hasUsage = false; it.tab = Tab.Apps }
