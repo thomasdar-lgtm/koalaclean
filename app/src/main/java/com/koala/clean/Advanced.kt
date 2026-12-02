@@ -80,7 +80,7 @@ fun ShizukuCard(app: AppState) {
                 Shz.Ready -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     AdvRow(G.Trash, "Vider le cache de toutes les applis", "Sans risque : les applis le recréent au besoin") { app.trimCaches() }
                     AdvRow(G.Folder, "Données cachées des applis", "Android/data et Android/obb : restes d'applis, gros fichiers") { app.screen = Screen.Hidden }
-                    AdvRow(G.Apps, "Désactiver des applis système", "Onglet Applis, filtre Système, puis touche une appli") { app.tab = Tab.Apps; app.showSystem = true }
+                    AdvRow(G.Apps, "Applis système inutiles", "Sélection commentée, à désactiver en un appui") { app.screen = Screen.Bloat }
                 }
             }
         }
@@ -310,3 +310,60 @@ private fun demoFiles(path: String) = listOf(
     DataFile("$path/files/offline/episode-13.mp4", 790_000_000, System.currentTimeMillis() - 39 * DAY),
     DataFile("$path/cache/exo/9a7f.bin", 120_000_000, System.currentTimeMillis() - 2 * DAY),
 )
+
+// ───────────── Applis système déconseillées ─────────────
+
+@Composable
+fun BloatScreen(app: AppState) {
+    val apps = app.apps
+    val found = remember(apps) { BloatList.matches(apps.orEmpty()) }
+    var sel by remember { mutableStateOf(setOf<String>()) }
+    val current = sel.filter { p -> found.any { it.second.pkg == p } }.toSet()
+    val chosen = found.filter { it.second.pkg in current }.map { it.second }
+    val safe = found.filter { it.first.safe }
+    val other = found.filter { !it.first.safe }
+
+    Column(Modifier.fillMaxSize()) {
+        TopBar(app, "Applis système inutiles", "${plural(found.size, "appli trouvée", "applis trouvées")} · ${fmtSize(found.sumOf { it.second.total })}") {
+            if (safe.isNotEmpty()) Text(
+                "Conseillées", Modifier.clip(RoundedCornerShape(12.dp)).clickable { sel = current + safe.map { it.second.pkg } }.padding(10.dp),
+                color = Yellow, fontWeight = FontWeight.Bold,
+            )
+        }
+        if (app.shz != Shz.Ready) ShizukuCard(app)
+        if (apps == null) Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Yellow) }
+        else if (found.isEmpty()) Empty("Rien à désactiver", "Aucune appli de la sélection n'est active sur ton téléphone.", Modifier.weight(1f))
+        else LazyColumn(Modifier.weight(1f)) {
+            item {
+                Text(
+                    "Une sélection d'applis préinstallées dont la plupart des gens n'ont pas besoin. Elles restent réactivables à tout moment depuis l'onglet Applis (filtre Système).",
+                    Modifier.padding(start = 20.dp, end = 20.dp, bottom = 8.dp), color = Muted, fontSize = 13.sp,
+                )
+            }
+            if (safe.isNotEmpty()) item { Text("SANS RISQUE", Modifier.padding(start = 20.dp, top = 8.dp, bottom = 4.dp), color = Green, fontSize = 13.sp, fontWeight = FontWeight.Black) }
+            items(safe, key = { it.second.pkg }) { (b, a) -> BloatRow(b, a, a.pkg in current) { sel = if (a.pkg in current) current - a.pkg else current + a.pkg } }
+            if (other.isNotEmpty()) item { Text("SELON TON USAGE", Modifier.padding(start = 20.dp, top = 14.dp, bottom = 4.dp), color = Orange, fontSize = 13.sp, fontWeight = FontWeight.Black) }
+            items(other, key = { it.second.pkg }) { (b, a) -> BloatRow(b, a, a.pkg in current) { sel = if (a.pkg in current) current - a.pkg else current + a.pkg } }
+        }
+        if (current.isNotEmpty() && app.shz == Shz.Ready) Box(Modifier.fillMaxWidth().background(Navy2).padding(horizontal = 16.dp, vertical = 10.dp)) {
+            Pill("Désactiver ${current.size} · ${fmtSize(chosen.sumOf { it.total })}", Modifier.fillMaxWidth(), primary = true, danger = true, glyph = G.Close) { app.askDisable = chosen }
+        }
+    }
+    app.askDisable?.let { l -> DisableDialog(app, l, after = { sel = emptySet() }) { app.askDisable = null } }
+}
+
+@Composable
+fun BloatRow(b: Bloat, a: AppItem, selected: Boolean, onToggle: () -> Unit) {
+    Row(Modifier.fillMaxWidth().clickable(onClick = onToggle).padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Check(selected)
+        Spacer(Modifier.width(12.dp))
+        AppIcon(a.pkg)
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(a.label.ifBlank { b.name }, fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(b.role, color = Muted, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+        Spacer(Modifier.width(8.dp))
+        Text(fmtSize(a.total), fontWeight = FontWeight.Bold, fontSize = 14.sp, color = Soft)
+    }
+}

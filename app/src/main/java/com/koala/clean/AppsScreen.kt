@@ -94,6 +94,7 @@ fun AppsScreen(app: AppState) {
             Chip("Mes applis", !app.showSystem, glyph = G.Apps) { app.showSystem = false; if (sort == AppSort.Unused) sort = AppSort.Size }
             Chip("Système", app.showSystem, glyph = G.Gear) { app.showSystem = true; if (sort == AppSort.Unused) sort = AppSort.Size }
             AppSort.entries.filter { !(app.showSystem && it == AppSort.Unused) }.forEach { s -> Chip(s.label, sort == s) { sort = s } }
+            if (app.showSystem) Chip("Sélection conseillée", false, glyph = G.Sparkle) { app.screen = Screen.Bloat }
         }
         if (list.isEmpty()) Empty(
             if (sort == AppSort.Unused) "Aucune appli oubliée" else "Aucune appli",

@@ -52,6 +52,7 @@ sealed interface Screen {
     data object Videos : Screen
     data object Hidden : Screen
     data class HiddenApp(val path: String) : Screen
+    data object Bloat : Screen
 }
 
 enum class Tab(val label: String, val g: G) { Clean("Nettoyage", G.Sparkle), Folders("Dossiers", G.Folder), Apps("Applis", G.Apps) }
@@ -105,6 +106,7 @@ class AppState(val ctx: Context, val scope: CoroutineScope) {
     var shz by mutableStateOf(Shz.Missing)
     var hidden by mutableStateOf<List<DataDir>?>(null)
     var hiddenLoading by mutableStateOf(false)
+    var askDisable by mutableStateOf<List<AppItem>?>(null)
 
     fun refreshShz() { if (!frozen) shz = Shell.state(ctx) }
 
@@ -383,7 +385,7 @@ class AppState(val ctx: Context, val scope: CoroutineScope) {
 
     fun back(): Boolean = when (val s = screen) {
         Screen.Home -> false
-        is Screen.Items, Screen.Bin, Screen.Similar, Screen.Bad, Screen.Videos, Screen.Hidden -> { screen = Screen.Home; true }
+        is Screen.Items, Screen.Bin, Screen.Similar, Screen.Bad, Screen.Videos, Screen.Hidden, Screen.Bloat -> { screen = Screen.Home; true }
         is Screen.HiddenApp -> { screen = Screen.Hidden; true }
         is Screen.Folder -> {
             val root = scan?.root
@@ -467,6 +469,7 @@ fun App(app: AppState) {
                         Screen.Videos -> VideoScreen(app)
                         Screen.Hidden -> HiddenScreen(app)
                         is Screen.HiddenApp -> HiddenAppScreen(app, s.path)
+                        Screen.Bloat -> BloatScreen(app)
                     }
                 }
             }
