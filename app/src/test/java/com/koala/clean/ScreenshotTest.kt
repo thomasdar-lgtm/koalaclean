@@ -200,6 +200,20 @@ class ScreenshotTest {
 
     @Test fun whatsappListe() = shoot("33-whatsapp-statuts") { it.scan = scan; it.screen = Screen.WaList(WaCat.Videos) }
 
+    @Test fun widget() {
+        val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val parent = android.widget.FrameLayout(ctx)
+        val v = SpaceWidget.views(ctx, Space(256L * 1024 * Demo.MB, 41L * 1024 * Demo.MB)).apply(ctx, parent)
+        val d = ctx.resources.displayMetrics.density
+        val w = (320 * d).toInt(); val h = (90 * d).toInt()
+        v.measure(android.view.View.MeasureSpec.makeMeasureSpec(w, android.view.View.MeasureSpec.EXACTLY), android.view.View.MeasureSpec.makeMeasureSpec(h, android.view.View.MeasureSpec.EXACTLY))
+        v.layout(0, 0, w, h)
+        val bmp = Bitmap.createBitmap(w + 40, h + 40, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp); c.drawColor(0xFF6A7FA8.toInt()); c.translate(20f, 20f); v.draw(c)
+        val dir = File("build/shots").apply { mkdirs() }
+        File(dir, "34-widget.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
     @Test fun applis() = shoot("8-applis") { it.tab = Tab.Apps }
 
     @Test fun inutilisees() = shoot("9-applis-perm") { it.hasUsage = false; it.tab = Tab.Apps }

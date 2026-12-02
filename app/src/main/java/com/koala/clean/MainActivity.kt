@@ -66,7 +66,14 @@ class AppState(val ctx: Context, val scope: CoroutineScope) {
 
     var hasFiles by mutableStateOf(false)
     var hasUsage by mutableStateOf(false)
-    var space by mutableStateOf<Space?>(null)
+    private var spaceState by mutableStateOf<Space?>(null)
+    /** Espace du téléphone ; chaque mise à jour rafraîchit aussi le widget d'accueil. */
+    var space: Space?
+        get() = spaceState
+        set(v) {
+            spaceState = v
+            if (v != null && !frozen) runCatching { SpaceWidget.refresh(ctx, v) }
+        }
 
     var scan by mutableStateOf<ScanResult?>(null)
 
