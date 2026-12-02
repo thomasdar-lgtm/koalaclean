@@ -84,5 +84,16 @@ object Shell {
     private val PKG_RE = Regex("^[a-zA-Z0-9_]+(\\.[a-zA-Z0-9_]+)+$")
 
     fun disable(pkg: String) = PKG_RE.matches(pkg) && run("pm disable-user --user 0 $pkg").first == 0
+
+    /**
+     * Désactive en libérant la place : données effacées et mises à jour retirées (version d'usine gardée),
+     * puis désactivation. Les deux premières étapes peuvent échouer sans gravité (appli jamais mise à jour…).
+     */
+    fun disableAndFree(pkg: String): Boolean {
+        if (!PKG_RE.matches(pkg)) return false
+        run("pm clear $pkg")
+        run("pm uninstall-system-updates $pkg")
+        return disable(pkg)
+    }
     fun enable(pkg: String) = PKG_RE.matches(pkg) && run("pm enable $pkg").first == 0
 }

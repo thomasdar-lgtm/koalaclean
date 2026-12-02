@@ -162,6 +162,31 @@ class AppState(val ctx: Context, val scope: CoroutineScope) {
         }
     }
 
+    /** Désactivation d'une ou plusieurs applis, en libérant leur place si demandé. */
+    fun disableApps(list: List<AppItem>, free: Boolean, after: () -> Unit = {}) {
+        if (list.isEmpty()) return
+        busy = if (list.size > 1) "Désactivation de ${list.size} applis…" else "Désactivation…"
+        scope.launch {
+            val before = runCatching { Sys.space().free }.getOrDefault(0L)
+            var ok = 0
+            for (a in list) {
+                busy = if (list.size > 1) "Désactivation ${ok + 1} / ${list.size}…" else "Désactivation…"
+                val r = runCatching { withContext(Dispatchers.IO) { if (free) Shell.disableAndFree(a.pkg) else Shell.disable(a.pkg) } }.getOrDefault(false)
+                if (r) ok++
+            }
+            space = runCatching { Sys.space() }.getOrNull()
+            busy = null
+            val freed = ((space?.free ?: before) - before).coerceAtLeast(0)
+            msg(
+                (if (ok == 0) "Action refusée par Android" else if (list.size == 1) "${list[0].label} désactivée" else "${plural(ok, "appli désactivée", "applis désactivées")}") +
+                    (if (freed > 1024 * 1024) " · ${fmtSize(freed)} libérés" else "") +
+                    (if (ok in 1 until list.size) " · ${list.size - ok} refusée(s)" else "")
+            )
+            loadApps()
+            after()
+        }
+    }
+
     fun setEnabled(a: AppItem, on: Boolean) {
         scope.launch {
             val ok = runCatching { withContext(Dispatchers.IO) { if (on) Shell.enable(a.pkg) else Shell.disable(a.pkg) } }.getOrDefault(false)

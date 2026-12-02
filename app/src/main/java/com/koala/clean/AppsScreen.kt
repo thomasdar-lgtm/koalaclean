@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -141,20 +142,38 @@ fun AppsScreen(app: AppState) {
             ),
         ) { menu = null }
     }
-    disable?.let { a ->
-        KDialog(
-            "Désactiver ${a.label} ?",
-            onDismiss = { disable = null },
-            buttons = {
-                Pill("Annuler") { disable = null }
-                Pill("Désactiver", primary = true, danger = true) { disable = null; app.setEnabled(a, false) }
-            },
-        ) {
-            Text(
-                "L'appli s'arrête et disparaît des menus, ses mises à jour sont retirées. Tu pourras la réactiver ici à tout moment.\n\n" +
-                    "Ne désactive pas une appli dont tu ne connais pas le rôle (clavier, téléphone, SMS, réglages, One UI Home…).",
-                color = Soft, fontSize = 15.sp,
-            )
+    disable?.let { a -> DisableDialog(app, listOf(a)) { disable = null } }
+}
+
+/** Confirmation de désactivation (une ou plusieurs applis), avec l'option « libérer la place ». */
+@Composable
+fun DisableDialog(app: AppState, list: List<AppItem>, after: () -> Unit = {}, onClose: () -> Unit) {
+    var free by remember { mutableStateOf(true) }
+    val size = list.sumOf { it.total }
+    KDialog(
+        if (list.size == 1) "Désactiver ${list[0].label} ?" else "Désactiver ${list.size} applis ?",
+        onDismiss = onClose,
+        buttons = {
+            Pill("Annuler", onClick = onClose)
+            Pill("Désactiver", primary = true, danger = true) { onClose(); app.disableApps(list, free, after) }
+        },
+    ) {
+        Text(
+            "L'appli s'arrête et disparaît des menus. Tu pourras la réactiver depuis l'onglet Applis à tout moment.",
+            color = Soft, fontSize = 15.sp,
+        )
+        Spacer(Modifier.height(12.dp))
+        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { free = !free }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Check(free)
+            Spacer(Modifier.width(12.dp))
+            Column {
+                Text("Libérer aussi la place${if (size > 0) " (jusqu'à ${fmtSize(size)})" else ""}", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                Text("Retire ses mises à jour et efface ses données. À la réactivation, elle repart de zéro et se remet à jour via le Store.", color = Muted, fontSize = 12.sp)
+            }
+        }
+        if (list.size == 1) {
+            Spacer(Modifier.height(8.dp))
+            Text("Ne désactive pas une appli dont tu ne connais pas le rôle (clavier, téléphone, SMS, réglages, One UI Home…).", color = Muted, fontSize = 13.sp)
         }
     }
 }
