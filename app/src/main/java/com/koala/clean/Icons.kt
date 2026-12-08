@@ -20,7 +20,7 @@ enum class G {
     Plus, Back, Search, Close, More, Scan, FileIn, Photo, Share, Trash, Edit, Folder, Merge, Split,
     Pages, RotL, RotR, Compress, Star, StarFill, Tag, Check, Print, Left, Right, Sort, Doc, Lock, Backup, Restore, Info,
     Minus, Ant, Seed, Drop, Snow, Book, Calendar, Bell, Note, Update,
-    Sparkle, Apps, Video, Music, Archive, Android, Copy, Download, Chat, Clock, Gear, Box, Phone, Open, Shield,
+    Sparkle, Apps, Video, Music, Archive, Android, Copy, Download, Chat, Clock, Gear, Box, Phone, Open, Shield, Battery, Bolt,
 }
 
 /** Icônes dessinées (grille 24×24), pour ne dépendre d'aucune bibliothèque d'icônes. */
@@ -194,6 +194,8 @@ fun Glyph(g: G, color: Color, size: Dp = 24.dp, modifier: Modifier = Modifier) {
             G.Box -> { path { m(3f, 7f); q(3f, 5f, 5f, 5f); l(9.5f, 5f); l(11.5f, 7.5f); l(19f, 7.5f); q(21f, 7.5f, 21f, 9.5f); l(21f, 17f); q(21f, 19f, 19f, 19f); l(5f, 19f); q(3f, 19f, 3f, 17f); close() }; line(9.5f, 13.5f, 14.5f, 13.5f) }
             G.Phone -> { rect(6f, 2.5f, 12f, 19f, 2.5f); line(10.5f, 18.5f, 13.5f, 18.5f) }
             G.Open -> { path { m(13f, 4f); l(20f, 4f); l(20f, 11f) }; line(20f, 4f, 11f, 13f); path { m(17f, 14f); l(17f, 19f); q(17f, 20f, 16f, 20f); l(5f, 20f); q(4f, 20f, 4f, 19f); l(4f, 8f); q(4f, 7f, 5f, 7f); l(10f, 7f) } }
+            G.Battery -> { rect(3f, 7f, 16f, 10f, 2.5f); line(21.5f, 10.5f, 21.5f, 13.5f); path(fill = true) { m(6f, 10f); l(11f, 10f); l(11f, 14f); l(6f, 14f); close() } }
+            G.Bolt -> path(fill = true) { m(13.5f, 2.5f); l(5f, 13.5f); l(11f, 13.5f); l(10f, 21.5f); l(19f, 10f); l(13f, 10f); close() }
             G.Shield -> { path { m(12f, 3f); l(19.5f, 6f); l(19.5f, 11.5f); q(19.5f, 18f, 12f, 21f); q(4.5f, 18f, 4.5f, 11.5f); l(4.5f, 6f); close() }; path { m(8.5f, 12f); l(11f, 14.5f); l(15.5f, 9.5f) } }
             G.Update -> { arc(12f, 12f, 8f, 300f, 300f); path { m(19.5f, 3.5f); l(19.2f, 8.4f); l(14.4f, 7.7f) } }
         }

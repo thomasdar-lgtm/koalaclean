@@ -214,6 +214,21 @@ class ScreenshotTest {
         File(dir, "34-widget.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
+    private fun battery(a: AppState) {
+        a.demoLive = LiveBattery(64, false, null, -412, 31.4, 3912, android.os.BatteryManager.BATTERY_HEALTH_GOOD, 395, 2510)
+        a.batteryHealth = 96 to 395
+        a.demoUids = mapOf(10234 to listOf("com.whatsapp"), 10301 to listOf("com.instagram.android"))
+        a.battery = BatteryParse.parse(BatterySample.text)
+        a.screenTime = listOf("com.whatsapp" to 3_900_000L, "com.vinted" to 2_400_000L, "com.instagram.android" to 1_300_000L)
+        a.tab = Tab.Battery
+    }
+
+    @Test fun batterieSansShizuku() = shoot("35-batterie-base") { battery(it); it.battery = null; it.batteryHealth = null; it.shz = Shz.Stopped }
+
+    @Test fun batterie() = shoot("36-batterie") { battery(it); it.shz = Shz.Ready }
+
+    @Test fun batterieDetail() = shoot("37-batterie-appli") { battery(it); it.shz = Shz.Ready; it.screen = Screen.Power(10301) }
+
     @Test fun applis() = shoot("8-applis") { it.tab = Tab.Apps }
 
     @Test fun inutilisees() = shoot("9-applis-perm") { it.hasUsage = false; it.tab = Tab.Apps }

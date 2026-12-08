@@ -81,6 +81,31 @@ object Shell {
         return run("find ${HiddenMath.q(dir)} -mindepth 1 -delete").first == 0
     }
 
+    // ───── Batterie ─────
+
+    /** Statistiques de consommation depuis la dernière charge complète (sans l'historique détaillé). */
+    fun batteryStats(): String {
+        val cut = "sed -n '/Statistics since last charge/,\$p'"
+        val a = run("dumpsys batterystats --charged 2>/dev/null | $cut").second
+        return if (a.contains("Estimated power use") || a.length > 2000) a else run("dumpsys batterystats 2>/dev/null | $cut").second
+    }
+
+    fun batteryHealth(): String = run("dumpsys battery 2>/dev/null; echo \"cycle count: \$(cat /sys/class/power_supply/battery/battery_cycle 2>/dev/null)\"").second
+
+    fun resetBatteryStats() = run("dumpsys batterystats --reset").first == 0
+
+    /** Applis exemptées de l'optimisation de la batterie par l'utilisateur. */
+    fun idleWhitelist(): Set<String> = run("dumpsys deviceidle whitelist").second.lines()
+        .mapNotNull { l -> l.trim().split(',').takeIf { it.size >= 2 && it[0] == "user" }?.get(1) }.toSet()
+
+    fun unwhitelist(pkg: String) = PKG_RE.matches(pkg) && run("cmd deviceidle whitelist -$pkg").first == 0
+
+    fun bgRestricted(pkg: String): Boolean = PKG_RE.matches(pkg) && run("cmd appops get $pkg RUN_ANY_IN_BACKGROUND").second.contains("ignore")
+
+    fun restrictBg(pkg: String, on: Boolean) = PKG_RE.matches(pkg) && run("cmd appops set $pkg RUN_ANY_IN_BACKGROUND ${if (on) "ignore" else "allow"}").first == 0
+
+    fun forceStop(pkg: String) = PKG_RE.matches(pkg) && run("am force-stop $pkg").first == 0
+
     private val PKG_RE = Regex("^[a-zA-Z0-9_]+(\\.[a-zA-Z0-9_]+)+$")
 
     fun disable(pkg: String) = PKG_RE.matches(pkg) && run("pm disable-user --user 0 $pkg").first == 0

@@ -103,13 +103,13 @@ fun PermCard(title: String, text: String, button: String, onClick: () -> Unit) {
 }
 
 @Composable
-fun SpaceRing(used: Float, modifier: Modifier = Modifier) {
+fun SpaceRing(used: Float, modifier: Modifier = Modifier, color: Color? = null) {
     Canvas(modifier) {
         val w = 14.dp.toPx()
         val tl = Offset(w / 2, w / 2)
         val sz = Size(size.width - w, size.height - w)
         drawArc(Line, 0f, 360f, false, tl, sz, style = Stroke(w))
-        drawArc(if (used > 0.9f) Red else Yellow, -90f, 360f * used.coerceIn(0f, 1f), false, tl, sz, style = Stroke(w, cap = StrokeCap.Round))
+        drawArc(color ?: if (used > 0.9f) Red else Yellow, -90f, 360f * used.coerceIn(0f, 1f), false, tl, sz, style = Stroke(w, cap = StrokeCap.Round))
     }
 }
 

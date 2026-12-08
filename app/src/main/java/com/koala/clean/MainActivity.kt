@@ -54,10 +54,11 @@ sealed interface Screen {
     data class HiddenApp(val path: String) : Screen
     data object Bloat : Screen
     data object Wa : Screen
+    data class Power(val uid: Int) : Screen
     data class WaList(val cat: WaCat) : Screen
 }
 
-enum class Tab(val label: String, val g: G) { Clean("Nettoyage", G.Sparkle), Folders("Dossiers", G.Folder), Apps("Applis", G.Apps) }
+enum class Tab(val label: String, val g: G) { Clean("Nettoyage", G.Sparkle), Folders("Dossiers", G.Folder), Apps("Applis", G.Apps), Battery("Batterie", G.Battery) }
 
 class AppState(val ctx: Context, val scope: CoroutineScope) {
     val upd = UpdateState()
@@ -116,6 +117,78 @@ class AppState(val ctx: Context, val scope: CoroutineScope) {
     var hidden by mutableStateOf<List<DataDir>?>(null)
     var hiddenLoading by mutableStateOf(false)
     var askDisable by mutableStateOf<List<AppItem>?>(null)
+
+    // ───── Batterie ─────
+    var battery by mutableStateOf<BatteryReport?>(null)
+    var batteryRaw: String? = null
+    var batteryLoading by mutableStateOf(false)
+    var batteryHealth by mutableStateOf<Pair<Int?, Int?>?>(null)
+    var idleWhite by mutableStateOf<Set<String>>(emptySet())
+    var screenTime by mutableStateOf<List<Pair<String, Long>>?>(null)
+    private val uidNames = HashMap<Int, Pair<String, String?>>()
+
+    var demoLive: LiveBattery? = null
+
+    fun loadBattery() {
+        if (batteryLoading || frozen) return
+        batteryLoading = true
+        scope.launch {
+            if (shz == Shz.Ready) {
+                val r = runCatching {
+                    withContext(Dispatchers.IO) {
+                        val raw = Shell.batteryStats()
+                        Triple(raw, BatteryParse.parse(raw), BatteryParse.health(Shell.batteryHealth())) to Shell.idleWhitelist()
+                    }
+                }
+                r.onSuccess { (t, w) -> batteryRaw = t.first; battery = t.second; batteryHealth = t.third; idleWhite = w }
+                    .onFailure { msg("Lecture impossible : ${it.message ?: "Shizuku indisponible"}") }
+            }
+            screenTime = withContext(Dispatchers.IO) { Sys.screenTime(ctx) }
+            batteryLoading = false
+        }
+    }
+
+    fun resetBattery() {
+        scope.launch {
+            val ok = runCatching { withContext(Dispatchers.IO) { Shell.resetBatteryStats() } }.getOrDefault(false)
+            msg(if (ok) "Compteurs remis à zéro : la mesure repart de maintenant" else "Remise à zéro refusée")
+            battery = null; loadBattery()
+        }
+    }
+
+    /** Envoie le relevé brut d'Android (pour une analyse détaillée). */
+    fun shareBatteryRaw() {
+        val raw = batteryRaw ?: return msg("Pas encore de relevé")
+        runCatching {
+            val dir = java.io.File(ctx.cacheDir, "updates").apply { mkdirs() }
+            val f = java.io.File(dir, "batterie-${java.text.SimpleDateFormat("yyyyMMdd-HHmm", java.util.Locale.FRENCH).format(java.util.Date())}.txt")
+            f.writeText(raw)
+            val uri = androidx.core.content.FileProvider.getUriForFile(ctx, "${ctx.packageName}.files", f)
+            val i = android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain").putExtra(android.content.Intent.EXTRA_STREAM, uri)
+                .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            ctx.startActivity(android.content.Intent.createChooser(i, "Rapport batterie").addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+        }.onFailure { msg("Partage impossible") }
+    }
+
+    /** Nom lisible et paquet principal d'un identifiant (appli, service système ou appli partagée). */
+    fun uidName(uid: Int): Pair<String, String?> = uidNames.getOrPut(uid) {
+        BatteryParse.systemUid(uid)?.let { return@getOrPut it to null }
+        val pkgs = if (frozen) demoUids[uid].orEmpty() else Sys.uidPackages(ctx, uid)
+        val main = pkgs.firstOrNull() ?: return@getOrPut "Appli inconnue (${uid})" to null
+        val label = apps?.firstOrNull { it.pkg == main }?.label ?: if (frozen) main else Sys.label(ctx, main)
+        (if (pkgs.size > 1) "$label (+${pkgs.size - 1})" else label) to main
+    }
+
+    /** Pour les captures de contrôle. */
+    var demoUids: Map<Int, List<String>> = emptyMap()
+
+    fun bgAction(pkg: String, block: () -> Boolean, ok: String, after: () -> Unit = {}) {
+        scope.launch {
+            val r = runCatching { withContext(Dispatchers.IO) { block() } }.getOrDefault(false)
+            msg(if (r) ok else "Action refusée par Android")
+            after()
+        }
+    }
 
     fun refreshShz() { if (!frozen) shz = Shell.state(ctx) }
 
@@ -396,6 +469,7 @@ class AppState(val ctx: Context, val scope: CoroutineScope) {
         Screen.Home -> false
         is Screen.Items, Screen.Bin, Screen.Similar, Screen.Bad, Screen.Videos, Screen.Hidden, Screen.Bloat, Screen.Wa -> { screen = Screen.Home; true }
         is Screen.WaList -> { screen = Screen.Wa; true }
+        is Screen.Power -> { screen = Screen.Home; true }
         is Screen.HiddenApp -> { screen = Screen.Hidden; true }
         is Screen.Folder -> {
             val root = scan?.root
@@ -470,6 +544,7 @@ fun App(app: AppState) {
                             Tab.Clean -> HomeScreen(app)
                             Tab.Folders -> FoldersHome(app)
                             Tab.Apps -> AppsScreen(app)
+                            Tab.Battery -> BatteryScreen(app)
                         }
                         is Screen.Items -> GroupScreen(app, s.group)
                         is Screen.Folder -> FolderScreen(app, s.path)
@@ -482,6 +557,7 @@ fun App(app: AppState) {
                         Screen.Bloat -> BloatScreen(app)
                         Screen.Wa -> WaScreen(app)
                         is Screen.WaList -> WaListScreen(app, s.cat)
+                        is Screen.Power -> PowerScreen(app, s.uid)
                     }
                 }
             }

@@ -19,7 +19,63 @@ import android.webkit.MimeTypeMap
 import androidx.core.content.FileProvider
 import java.io.File
 
+/** État instantané de la batterie (sans droits particuliers). */
+class LiveBattery(
+    val level: Int, val charging: Boolean, val plug: String?, val currentMa: Int,
+    val tempC: Double, val voltageMv: Int, val health: Int, val cycles: Int?, val chargeMah: Int?,
+) {
+    val watts: Double get() = kotlin.math.abs(currentMa) * voltageMv / 1_000_000.0
+    val healthLabel: String get() = when (health) {
+        android.os.BatteryManager.BATTERY_HEALTH_GOOD -> "Bonne"
+        android.os.BatteryManager.BATTERY_HEALTH_OVERHEAT -> "Surchauffe"
+        android.os.BatteryManager.BATTERY_HEALTH_DEAD -> "Hors service"
+        android.os.BatteryManager.BATTERY_HEALTH_OVER_VOLTAGE -> "Surtension"
+        android.os.BatteryManager.BATTERY_HEALTH_COLD -> "Trop froide"
+        else -> "Inconnue"
+    }
+}
+
 object Sys {
+    fun liveBattery(ctx: Context): LiveBattery? = runCatching {
+        val i = ctx.registerReceiver(null, android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED)) ?: return null
+        val bm = ctx.getSystemService(Context.BATTERY_SERVICE) as android.os.BatteryManager
+        val level = i.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, -1) * 100 / i.getIntExtra(android.os.BatteryManager.EXTRA_SCALE, 100).coerceAtLeast(1)
+        val status = i.getIntExtra(android.os.BatteryManager.EXTRA_STATUS, -1)
+        val charging = status == android.os.BatteryManager.BATTERY_STATUS_CHARGING || status == android.os.BatteryManager.BATTERY_STATUS_FULL
+        val plug = when (i.getIntExtra(android.os.BatteryManager.EXTRA_PLUGGED, 0)) {
+            android.os.BatteryManager.BATTERY_PLUGGED_AC -> "secteur"
+            android.os.BatteryManager.BATTERY_PLUGGED_USB -> "USB"
+            android.os.BatteryManager.BATTERY_PLUGGED_WIRELESS -> "sans fil"
+            else -> null
+        }
+        // Certains téléphones donnent des µA, d'autres des mA
+        val raw = bm.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CURRENT_NOW)
+        val ma = if (kotlin.math.abs(raw) > 20_000) raw / 1000 else raw
+        val cc = bm.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CHARGE_COUNTER)
+        val cycles = if (android.os.Build.VERSION.SDK_INT >= 34) i.getIntExtra(android.os.BatteryManager.EXTRA_CYCLE_COUNT, -1).takeIf { it >= 0 } else null
+        LiveBattery(
+            level, charging, plug, ma, i.getIntExtra(android.os.BatteryManager.EXTRA_TEMPERATURE, 0) / 10.0,
+            i.getIntExtra(android.os.BatteryManager.EXTRA_VOLTAGE, 0), i.getIntExtra(android.os.BatteryManager.EXTRA_HEALTH, 0),
+            cycles, if (cc > 0 && cc != Int.MIN_VALUE) (if (cc > 100_000) cc / 1000 else cc) else null,
+        )
+    }.getOrNull()
+
+    /** Temps d'écran par appli depuis minuit (sans Shizuku). */
+    fun screenTime(ctx: Context): List<Pair<String, Long>> = runCatching {
+        val usm = ctx.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
+        val c = java.util.Calendar.getInstance().apply { set(java.util.Calendar.HOUR_OF_DAY, 0); set(java.util.Calendar.MINUTE, 0); set(java.util.Calendar.SECOND, 0) }
+        usm.queryAndAggregateUsageStats(c.timeInMillis, System.currentTimeMillis())
+            .mapNotNull { (k, v) -> (k to v.totalTimeInForeground).takeIf { it.second > 60_000 } }
+            .sortedByDescending { it.second }
+    }.getOrDefault(emptyList())
+
+    /** Paquets et nom lisible d'un identifiant d'appli Android. */
+    fun uidPackages(ctx: Context, uid: Int): List<String> = runCatching { ctx.packageManager.getPackagesForUid(uid)?.toList() }.getOrNull().orEmpty()
+
+    fun label(ctx: Context, pkg: String): String = runCatching {
+        ctx.packageManager.getApplicationLabel(ctx.packageManager.getApplicationInfo(pkg, 0)).toString()
+    }.getOrDefault(pkg)
+
     fun root(): File = Environment.getExternalStorageDirectory()
 
     fun space(): Space {
