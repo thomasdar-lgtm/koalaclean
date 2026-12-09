@@ -179,6 +179,13 @@ class AppState(val ctx: Context, val scope: CoroutineScope) {
         (if (pkgs.size > 1) "$label (+${pkgs.size - 1})" else label) to main
     }
 
+    /** Faits connus sur une appli, pour le diagnostic. */
+    fun facts(uid: Int): AppFacts {
+        val (name, pkg) = uidName(uid)
+        val a = pkg?.let { p -> apps?.firstOrNull { it.pkg == p } }
+        return AppFacts(name, pkg, a?.lastUsed ?: 0L, a?.system ?: (pkg == null))
+    }
+
     /** Pour les captures de contrôle. */
     var demoUids: Map<Int, List<String>> = emptyMap()
 

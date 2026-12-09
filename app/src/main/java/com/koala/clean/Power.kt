@@ -151,6 +151,12 @@ fun BatteryScreen(app: AppState) {
         }
 
         val r = app.battery
+        if (app.shz == Shz.Ready && r != null && r.ok) {
+            val d = remember(r, h, app.idleWhite, app.apps) {
+                Insights.analyse(r, app::facts, h?.first, h?.second ?: lv?.cycles, lv?.tempC, lv?.chargeMah, app.idleWhite)
+            }
+            DiagnosisCard(app, d)
+        }
         if (app.shz != Shz.Ready) {
             Section("Consommation par appli")
             ShizukuCard(app)
@@ -451,6 +457,140 @@ fun PowerScreen(app: AppState, uid: Int) {
                             }
                         }
                         AdvRow(G.Gear, "Réglages de l'appli", "Batterie, autorisations, notifications") { Sys.openAppSettings(app.ctx, pkg) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ───────────── Diagnostic ─────────────
+
+fun levelColor(l: Level) = when (l) { Level.Ok -> Green; Level.Watch -> Orange; Level.Bad -> Red }
+
+@Composable
+fun DiagnosisCard(app: AppState, d: Diagnosis) {
+    var showOk by remember { mutableStateOf(false) }
+    Section("Diagnostic")
+    CardBox {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            val c = when { d.score >= 85 -> Green; d.score >= 65 -> Yellow; d.score >= 45 -> Orange; else -> Red }
+            Box(Modifier.size(84.dp), contentAlignment = Alignment.Center) {
+                SpaceRing(d.score / 100f, Modifier.fillMaxSize(), c)
+                Text("${d.score}", fontWeight = FontWeight.Black, fontSize = 24.sp)
+            }
+            Spacer(Modifier.width(16.dp))
+            Column(Modifier.weight(1f)) {
+                Text(d.verdict, color = c, fontWeight = FontWeight.Black, fontSize = 20.sp)
+                val bad = d.insights.count { it.level == Level.Bad }
+                val watch = d.insights.count { it.level == Level.Watch }
+                Text(
+                    when {
+                        bad + watch == 0 -> "Rien d'anormal : ta batterie est bien gérée."
+                        else -> listOfNotNull(
+                            if (bad > 0) plural(bad, "point anormal", "points anormaux") else null,
+                            if (watch > 0) "$watch à surveiller" else null,
+                        ).joinToString(" · ")
+                    },
+                    color = Soft, fontSize = 14.sp,
+                )
+                d.autonomyH?.let { a ->
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        "Autonomie à ce rythme : ${a.toInt()} h" + (d.remainingH?.let { " · reste ≈ ${it.toInt()} h ${"%02d".format(((it - it.toInt()) * 60).toInt())}" } ?: ""),
+                        color = Muted, fontSize = 12.sp,
+                    )
+                }
+            }
+        }
+    }
+    val problems = d.insights.filter { it.level != Level.Ok }
+    val ok = d.insights.filter { it.level == Level.Ok }
+    problems.forEach { InsightCard(app, it) }
+    if (ok.isNotEmpty()) {
+        Text(
+            if (showOk) "Masquer ce qui est normal" else "Ce qui est normal (${ok.size})",
+            Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { showOk = !showOk }.padding(10.dp),
+            color = Green, fontWeight = FontWeight.Bold,
+        )
+        if (showOk) ok.forEach { InsightCard(app, it) }
+    }
+    HabitsCard()
+}
+
+@Composable
+fun InsightCard(app: AppState, i: Insight) {
+    CardBox {
+        Column {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    i.level.label, Modifier.clip(RoundedCornerShape(8.dp)).background(levelColor(i.level).copy(alpha = 0.18f)).padding(horizontal = 8.dp, vertical = 3.dp),
+                    color = levelColor(i.level), fontWeight = FontWeight.Black, fontSize = 12.sp,
+                )
+                Spacer(Modifier.weight(1f))
+                if (i.uid != null) Text(
+                    "Détail", Modifier.clip(RoundedCornerShape(8.dp)).clickable { app.screen = Screen.Power(i.uid) }.padding(6.dp),
+                    color = Yellow, fontWeight = FontWeight.Bold, fontSize = 13.sp,
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+            Text(i.title, fontWeight = FontWeight.Black, fontSize = 16.sp)
+            Spacer(Modifier.height(4.dp))
+            Text(i.text, color = Soft, fontSize = 14.sp)
+            i.tip?.let {
+                Spacer(Modifier.height(8.dp))
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(CardHi).padding(10.dp)) {
+                    Glyph(G.Sparkle, Yellow, 16.dp)
+                    Spacer(Modifier.width(8.dp))
+                    Text(it, color = Color.White, fontSize = 13.sp)
+                }
+            }
+            val pkg = i.pkg
+            val act = i.act
+            if (act != null && (pkg != null || act == Act.Settings) && (app.shz == Shz.Ready || act == Act.Uninstall || act == Act.Settings)) {
+                Spacer(Modifier.height(10.dp))
+                Pill(act.label, primary = true, glyph = when (act) { Act.Restrict -> G.Lock; Act.Optimize -> G.Battery; Act.Uninstall -> G.Trash; else -> G.Gear }) {
+                    when (act) {
+                        Act.Restrict -> app.bgAction(pkg!!, { Shell.restrictBg(pkg, true) }, "Restreinte en arrière-plan")
+                        Act.Optimize -> app.bgAction(pkg!!, { Shell.unwhitelist(pkg) }, "Optimisation réactivée") { app.idleWhite = app.idleWhite - pkg }
+                        Act.Uninstall -> Sys.uninstall(app.ctx, pkg!!)
+                        Act.OpenApp -> app.screen = Screen.Power(i.uid ?: 0)
+                        Act.Settings -> runCatching {
+                            app.ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_POWER_USAGE_SUMMARY).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Bonnes pratiques générales. */
+@Composable
+fun HabitsCard() {
+    var open by remember { mutableStateOf(false) }
+    CardBox(onClick = { open = !open }) {
+        Column {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Glyph(G.Shield, Green, 20.dp)
+                Spacer(Modifier.width(10.dp))
+                Text("Bonnes habitudes pour durer", fontWeight = FontWeight.Black, fontSize = 16.sp, modifier = Modifier.weight(1f))
+                Glyph(if (open) G.Minus else G.Plus, Muted, 18.dp)
+            }
+            if (open) {
+                Spacer(Modifier.height(8.dp))
+                listOf(
+                    "Recharge plutôt entre 20 et 80 % : « Protéger la batterie » le fait pour toi.",
+                    "La chaleur use la batterie : évite de jouer ou de filmer en chargeant, et le plein soleil.",
+                    "Le chargeur rapide est sans danger, mais la charge lente (la nuit) chauffe moins.",
+                    "Garde « Batterie adaptative » activée : Android apprend tes habitudes et endort les applis peu utilisées.",
+                    "Le mode sombre et la luminosité adaptative font gagner beaucoup sur un écran AMOLED comme celui du S25.",
+                    "Mets à jour tes applis : une version buguée peut empêcher la veille.",
+                ).forEach { t ->
+                    Row(Modifier.padding(vertical = 3.dp)) {
+                        Text("•", color = Yellow, fontWeight = FontWeight.Black)
+                        Spacer(Modifier.width(8.dp))
+                        Text(t, color = Soft, fontSize = 14.sp)
                     }
                 }
             }

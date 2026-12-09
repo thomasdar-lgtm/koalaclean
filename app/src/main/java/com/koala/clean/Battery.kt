@@ -27,6 +27,8 @@ class BatteryReport(
     val screenOffDrain: Double = 0.0,
     /** Consommation totale par source. */
     val global: Map<String, Double> = emptyMap(),
+    /** Durée d'utilisation par source (écran allumé, GPS actif…). */
+    val globalMs: Map<String, Long> = emptyMap(),
     val items: List<PowerItem> = emptyList(),
     val wakelocks: List<WakeLock> = emptyList(),
     val activity: Map<Int, UidActivity> = emptyMap(),
@@ -76,6 +78,7 @@ object BatteryParse {
         var cap = 0.0; var drain = 0.0; var actual: String? = null
         var onBattery = 0L; var on = 0.0; var off = 0.0
         val global = LinkedHashMap<String, Double>()
+        val globalMs = LinkedHashMap<String, Long>()
         val items = LinkedHashMap<Int, PowerItem>()
         val wls = ArrayList<WakeLock>()
         val act = HashMap<Int, UidActivity>()
@@ -122,7 +125,9 @@ object BatteryParse {
                     }
                 }
                 inPower && inGlobal && GLOBAL.containsMatchIn(l) -> GLOBAL.find(l)!!.let { m ->
-                    global.putIfAbsent(m.groupValues[1].trim().replace(' ', '_'), m.groupValues[2].toDouble())
+                    val k = m.groupValues[1].trim().replace(' ', '_')
+                    global.putIfAbsent(k, m.groupValues[2].toDouble())
+                    l.substringAfter("duration:", "").takeIf { it.isNotBlank() }?.let { globalMs.putIfAbsent(k, duration(it)) }
                 }
                 t.startsWith("Time on battery:") && onBattery == 0L -> onBattery = duration(t.substringAfter(":").substringBefore("("))
                 t.startsWith("Screen on discharge:") -> on = t.substringAfter(":").trim().substringBefore(' ').toDoubleOrNull() ?: on
@@ -148,7 +153,7 @@ object BatteryParse {
             i++
         }
         return BatteryReport(
-            cap, drain, actual, onBattery, on, off, global,
+            cap, drain, actual, onBattery, on, off, global, globalMs,
             items.values.filter { it.total > 0.0 }.sortedByDescending { it.total },
             wls.sortedByDescending { it.ms },
             act,

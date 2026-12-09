@@ -229,6 +229,8 @@ class ScreenshotTest {
 
     @Test fun batterieDetail() = shoot("37-batterie-appli") { battery(it); it.shz = Shz.Ready; it.screen = Screen.Power(10301) }
 
+    @Test fun diagnostic() = shoot("38-diagnostic") { battery(it); it.shz = Shz.Ready; it.demoLive = null; it.batteryHealth = null }
+
     @Test fun applis() = shoot("8-applis") { it.tab = Tab.Apps }
 
     @Test fun inutilisees() = shoot("9-applis-perm") { it.hasUsage = false; it.tab = Tab.Apps }
