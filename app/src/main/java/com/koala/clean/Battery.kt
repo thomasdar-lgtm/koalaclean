@@ -63,11 +63,15 @@ object BatteryParse {
         return (v * when (unit.uppercase()) { "KB" -> 1024.0; "MB" -> 1048576.0; "GB" -> 1073741824.0; else -> 1.0 }).toLong()
     }
 
-    private val UID_LINE = Regex("^\\s*(?i:uid) (\\S+): ([\\d.]+)(.*)$")
-    private val PAIR = Regex("([a-z][a-z_0-9]*)=([\\d.]+)")
+    // « UID u0a123: 12.3 … » (majuscules : « Uid … packets » est une autre section)
+    private val UID_LINE = Regex("^\\s*UID (\\S+): ([\\d.]+)(.*)$")
+    // « cpu=2.71 » oui, « cpu:fg=1.24 » non (détail par état déjà compté)
+    private val PAIR = Regex("(?<![:\\w])([a-z][a-z_0-9]*)=([\\d.]+)")
     private val STATE = Regex("\\b(fg|bg|fgs|cached): ([\\d.]+)")
     private val GLOBAL = Regex("^\\s+([a-z][a-z_ ]*?): ([\\d.]+) apps: ([\\d.]+)")
-    private val CAP = Regex("Capacity: ([\\d.]+), Computed drain: ([\\d.]+)(?:, actual drain: ([\\d.\\-]+))?")
+    private val CAP = Regex("Capacity: ([\\d.]+)")
+    private val COMPUTED = Regex("Computed drain: ([\\d.]+)")
+    private val ACTUAL = Regex("actual drain: ([\\d.\\-]+)")
     private val WL = Regex("^\\s*Wake lock (\\S+) (.+?): ((?:\\d+(?:d|h|ms|m|s) ?)+)\\((\\d+) times\\)")
     private val UID_HEADER = Regex("^  (u\\d+[asi]\\d+|\\d+):\\s*$")
     private val WAKEUP = Regex("^\\s+Wakeup alarm .+: (\\d+) times")
@@ -76,7 +80,7 @@ object BatteryParse {
     fun parse(text: String): BatteryReport {
         val lines = text.lines()
         var cap = 0.0; var drain = 0.0; var actual: String? = null
-        var onBattery = 0L; var on = 0.0; var off = 0.0
+        var onBattery = 0L; var on = 0.0; var off = 0.0; var screenOff = 0L; var screenOnMs = 0L
         val global = LinkedHashMap<String, Double>()
         val globalMs = LinkedHashMap<String, Long>()
         val items = LinkedHashMap<Int, PowerItem>()
@@ -91,8 +95,10 @@ object BatteryParse {
             val t = l.trim()
             when {
                 t.startsWith("Estimated power use") -> { inPower = true; inGlobal = false }
-                inPower && CAP.containsMatchIn(t) -> CAP.find(t)!!.let { m ->
-                    cap = m.groupValues[1].toDouble(); drain = m.groupValues[2].toDouble(); actual = m.groupValues[3].ifBlank { null }
+                inPower && t.startsWith("Capacity:") -> {
+                    CAP.find(t)?.let { cap = it.groupValues[1].toDouble() }
+                    COMPUTED.find(t)?.let { drain = it.groupValues[1].toDouble() }
+                    actual = ACTUAL.find(t)?.groupValues?.get(1)
                 }
                 inPower && t == "Global" -> inGlobal = true
                 inPower && UID_LINE.matches(l) -> {
@@ -110,7 +116,7 @@ object BatteryParse {
                         sb.append(' ').append(n.trim()); j++
                     }
                     i = j - 1
-                    if (u != null) {
+                    if (u != null && u >= 0) {
                         val body = sb.toString()
                         val parts = LinkedHashMap<String, Double>()
                         PAIR.findAll(body).forEach { p -> parts.putIfAbsent(p.groupValues[1], p.groupValues[2].toDouble()) }
@@ -130,6 +136,8 @@ object BatteryParse {
                     l.substringAfter("duration:", "").takeIf { it.isNotBlank() }?.let { globalMs.putIfAbsent(k, duration(it)) }
                 }
                 t.startsWith("Time on battery:") && onBattery == 0L -> onBattery = duration(t.substringAfter(":").substringBefore("("))
+                t.startsWith("Time on battery screen off:") && screenOff == 0L -> screenOff = duration(t.substringAfter(":").substringBefore("("))
+                t.startsWith("Screen on:") && screenOnMs == 0L -> screenOnMs = duration(t.substringAfter(":").substringBefore("("))
                 t.startsWith("Screen on discharge:") -> on = t.substringAfter(":").trim().substringBefore(' ').toDoubleOrNull() ?: on
                 t.startsWith("Screen off discharge:") -> off = t.substringAfter(":").trim().substringBefore(' ').toDoubleOrNull() ?: off
                 WL.containsMatchIn(l) -> WL.find(l)!!.let { m ->
@@ -151,6 +159,11 @@ object BatteryParse {
                 }
             }
             i++
+        }
+        // Durée écran allumé : ligne dédiée, sinon temps sur batterie moins temps écran éteint
+        if (!globalMs.containsKey("screen")) {
+            val sOn = if (screenOnMs > 0) screenOnMs else if (screenOff > 0) onBattery - screenOff else 0L
+            if (sOn > 0) globalMs["screen"] = sOn
         }
         return BatteryReport(
             cap, drain, actual, onBattery, on, off, global, globalMs,

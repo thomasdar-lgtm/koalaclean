@@ -322,10 +322,10 @@ fun PowerRow(app: AppState, p: PowerItem, total: Double) {
                 Text(String.format(Locale.FRENCH, "%.1f %%", p.total * 100 / total), fontWeight = FontWeight.Bold, fontSize = 14.sp)
             }
             Spacer(Modifier.height(3.dp))
-            Bar((p.total / total).toFloat() * 2.5f, if (p.bg > p.fg && p.bg > 0) Orange else Yellow, 5)
+            Bar((p.total / total).toFloat() * 2.5f, if (p.bg + p.fgs + p.cached > p.fg) Orange else Yellow, 5)
             Spacer(Modifier.height(2.dp))
             Text(
-                mah(p.total) + if (p.fg + p.bg + p.fgs > 0) " · arrière-plan ${((p.bg + p.fgs) * 100 / p.total).toInt()} %" else "",
+                mah(p.total) + if (p.fg + p.bg + p.fgs + p.cached > 0) " · arrière-plan ${((p.bg + p.fgs + p.cached) * 100 / p.total).toInt()} %" else "",
                 color = Muted, fontSize = 11.sp,
             )
         }
@@ -385,7 +385,7 @@ fun PowerScreen(app: AppState, uid: Int) {
                             Spacer(Modifier.height(12.dp))
                             Row {
                                 Stat("Premier plan", mah(p.fg), Modifier.weight(1f))
-                                Stat("Arrière-plan", mah(p.bg), Modifier.weight(1f), if (p.bg > p.fg) Orange else Color.White)
+                                Stat("Arrière-plan", mah(p.bg + p.cached), Modifier.weight(1f), if (p.bg + p.cached > p.fg) Orange else Color.White)
                                 Stat("Service actif", mah(p.fgs), Modifier.weight(1f))
                             }
                         }

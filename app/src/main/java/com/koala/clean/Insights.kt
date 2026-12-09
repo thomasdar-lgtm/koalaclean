@@ -56,15 +56,20 @@ object Insights {
         if (r.screenOffDrain > 0 && offH >= 1.0) {
             val rate = r.screenOffDrain / offH
             val pctH = cap?.let { rate * 100 / it }
-            val lvl = when { rate < 15 -> Level.Ok; rate < 35 -> Level.Watch; else -> Level.Bad }
+            // Musique, GPS ou vidéo écran éteint : la « veille » n'en était pas vraiment une
+            val activeMs = listOf("audio", "gnss", "video").sumOf { r.globalMs[it] ?: 0L }
+            val active = activeMs >= 15 * 60_000
+            var lvl = when { rate < 15 -> Level.Ok; rate < 35 -> Level.Watch; else -> Level.Bad }
+            if (active && lvl != Level.Ok) lvl = if (lvl == Level.Bad) Level.Watch else Level.Ok
             out += Insight(
-                lvl, "Consommation en veille : ${rate.toInt()} mA" + (pctH?.let { " (${f1(it)} %/h)" } ?: ""),
-                when (lvl) {
-                    Level.Ok -> "Écran éteint, ton téléphone dort bien : moins de 15 mA, c'est ce qu'on attend d'un S25."
-                    Level.Watch -> "Un peu élevé écran éteint (idéalement moins de 15 mA). Une ou deux applis travaillent probablement en arrière-plan."
-                    Level.Bad -> "Le téléphone ne dort pas vraiment quand l'écran est éteint : il perd beaucoup de batterie sans que tu l'utilises."
+                lvl, "Écran éteint : ${rate.toInt()} mA" + (pctH?.let { " (${f1(it)} %/h)" } ?: ""),
+                when {
+                    rate < 15 -> "Écran éteint, ton téléphone dort bien : moins de 15 mA, c'est ce qu'on attend d'un S25."
+                    active -> "C'est élevé pour de la veille, mais une partie vient d'une vraie utilisation écran éteint (musique, GPS ou vidéo pendant ${dur(activeMs)}). Au repos complet, un S25 descend sous 15 mA."
+                    lvl == Level.Watch -> "Un peu élevé écran éteint (idéalement moins de 15 mA). Une ou deux applis travaillent probablement en arrière-plan."
+                    else -> "Le téléphone ne dort pas vraiment quand l'écran est éteint : il perd beaucoup de batterie sans que tu l'utilises."
                 },
-                if (lvl == Level.Ok) null else "Regarde plus bas les applis qui empêchent la veille ou réveillent le téléphone, et restreins-les en arrière-plan.",
+                if (rate < 15) null else "Regarde plus bas les applis qui consomment en arrière-plan, empêchent la veille ou réveillent le téléphone.",
             )
         }
 
@@ -112,14 +117,27 @@ object Insights {
 
         // ── Applis ──
         val tot = r.totalApps.coerceAtLeast(0.001)
-        val wlByUid = r.wakelocks.groupBy { it.uid }.mapValues { e -> e.value.sumOf { it.ms } }
         val per24 = if (h > 0) 24 / h else 1.0
+        val dataUids = HashSet<Int>()
+        // Données mobiles en arrière-plan
+        for (p in r.items) {
+            val f = facts(p.uid)
+            val mob = r.activity[p.uid]?.mobileBytes ?: 0L
+            val bg = p.bg + p.fgs + p.cached
+            if (f.pkg != null && mob >= 150L * 1048576 && bg > p.fg) dataUids += p.uid
+            if (f.pkg != null && mob >= 150L * 1048576 && bg > p.fg) out += Insight(
+                if (mob >= 500L * 1048576) Level.Bad else Level.Watch, "${f.name} a téléchargé ${fmtMb(mob)} en 4G/5G",
+                "Surtout pendant que tu ne l'utilisais pas. Le réseau mobile est très gourmand : ces téléchargements représentent l'essentiel de ses ${mahS(p.total)}.",
+                "Vérifie ses réglages de téléchargement (mises à jour, sauvegardes, vidéos hors ligne) pour les limiter au Wi-Fi.",
+                p.uid, f.pkg, Act.OpenApp,
+            )
+        }
         for (p in r.items) {
             val f = facts(p.uid)
             val s = p.total * 100 / tot
-            val bg = p.bg + p.fgs
+            val bg = p.bg + p.fgs + p.cached
             // Arrière-plan dominant
-            if (!shortWindow && s >= 4 && bg > p.fg && bg > 15 && f.pkg != null && !f.system) out += Insight(
+            if (!shortWindow && s >= 4 && bg >= p.total * 0.5 && bg > 15 && f.pkg != null && !f.system && p.uid !in dataUids) out += Insight(
                 if (s >= 10) Level.Bad else Level.Watch, "${f.name} consomme surtout en arrière-plan",
                 "${pct(s)} de la batterie, dont ${pct(bg * 100 / p.total)} quand tu ne l'utilises pas (${mahS(bg)}).",
                 "Restreins-la en arrière-plan : elle ne fonctionnera que lorsque tu l'ouvres. Évite-le pour les messageries dont tu veux les notifications immédiates.",
@@ -140,7 +158,9 @@ object Insights {
                 p.uid, f.pkg, Act.Optimize,
             )
         }
-        // Maintien en éveil
+        // Maintien en éveil (lecture audio exclue : la musique doit garder le téléphone éveillé)
+        val audio = Regex("(?i)audiomix|exoplayer|mediaplayer|media_session|audio|playback")
+        val wlByUid = r.wakelocks.filter { !audio.containsMatchIn(it.name) }.groupBy { it.uid }.mapValues { e -> e.value.sumOf { it.ms } }
         wlByUid.entries.sortedByDescending { it.value }.take(4).forEach { (uid, ms) ->
             val day = ms * per24
             val f = facts(uid)
@@ -156,8 +176,11 @@ object Insights {
         r.activity.entries.sortedByDescending { it.value.wakeups }.take(4).forEach { (uid, a) ->
             val day = a.wakeups * per24
             val f = facts(uid)
-            if (day >= 150) out += Insight(
-                if (day >= 400) Level.Bad else Level.Watch, "${f.name} réveille le téléphone ${a.wakeups} fois",
+            // Android se réveille de lui-même régulièrement (détection de mouvement, réseau) : seuils plus hauts
+            val sys = f.pkg == null
+            val (warn, bad) = if (sys) 600.0 to 1500.0 else 150.0 to 400.0
+            if (day >= warn) out += Insight(
+                if (day >= bad) Level.Bad else Level.Watch, "${f.name} réveille le téléphone ${a.wakeups} fois",
                 "Soit environ ${day.toInt()} réveils par jour. Chaque réveil sort le téléphone de son sommeil profond.",
                 "Désactive les actualisations automatiques de l'appli (météo, widgets, synchronisation), ou restreins-la en arrière-plan.",
                 uid, f.pkg, if (f.pkg != null) Act.Restrict else null,
@@ -194,12 +217,16 @@ object Insights {
         // ── Note et autonomie ──
         val bad = out.count { it.level == Level.Bad }
         val watch = out.count { it.level == Level.Watch }
-        val score = (100 - bad * 18 - watch * 7).coerceIn(5, 100)
         val avg = if (h > 0) drain / h else 0.0
         val autonomy = if (avg > 1 && cap != null) cap / avg else null
+        // Base : l'autonomie à ce rythme (30 h et plus = 100, 8 h = 30), puis les points relevés
+        val base = if (autonomy == null || shortWindow) 100.0 else (30 + (autonomy - 8) / 22 * 70).coerceIn(30.0, 100.0)
+        val score = (base - bad * 6 - watch * 3).toInt().coerceIn(5, 100)
         val remaining = if (avg > 1 && remainingMah != null) remainingMah / avg else null
         return Diagnosis(score, out.sortedBy { when (it.level) { Level.Bad -> 0; Level.Watch -> 1; Level.Ok -> 2 } }, autonomy, remaining)
     }
+
+    private fun fmtMb(b: Long) = if (b >= 1073741824L) String.format(Locale.FRENCH, "%.1f Go", b / 1073741824.0) else "${b / 1048576} Mo"
 
     private fun mahS(v: Double) = if (v >= 10) "${v.toInt()} mAh" else String.format(Locale.FRENCH, "%.1f mAh", v)
 
